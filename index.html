@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>C Compiler IDE — Visual Studio Code</title>
+  <title>C Compiler IDE</title>
   <meta name="description" content="A browser-based C11 IDE inspired by Visual Studio Code with virtual file system, integrated WebAssembly compiler, live diagnostics, flowcharts, and algorithm reconstruction.">
 
   <!-- Cross-Origin Isolation for SharedArrayBuffer (GitHub Pages compatibility) -->
@@ -12,10 +12,13 @@
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Segoe+UI:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 
   <!-- Codicon icons (VS Code icon font) -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@vscode/codicons@0.0.36/dist/codicon.css" crossorigin="anonymous">
+
+  <!-- Cytoscape.js Graph Visualization Library (Must load before Monaco AMD loader to avoid AMD define conflict) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.28.1/cytoscape.min.js" crossorigin="anonymous" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/cytoscape@3.28.1/dist/cytoscape.min.js';"></script>
 
   <!-- Monaco Editor AMD loader -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js" crossorigin="anonymous"></script>
@@ -98,7 +101,7 @@
     <!-- Mobile Sidebar Backdrop Overlay -->
     <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
 
-    <!-- 1. ACTIVITY BAR (Clean Minimal Left Bar: Explorer, Debug, Settings) -->
+    <!-- 1. ACTIVITY BAR (Clean Minimal Left Bar: Explorer, Debug, Search, Settings) -->
     <aside class="activity-bar" id="activity-bar">
       <div class="activity-group activity-top">
         <button class="activity-item active" id="act-explorer" data-view="explorer" title="Explorer (Ctrl+Shift+E)">
@@ -341,8 +344,8 @@
             <div class="welcome-icon">
               <i class="codicon codicon-vscode"></i>
             </div>
-            <h2>Visual Studio Code — C Compiler IDE</h2>
-            <p>Editing & WebAssembly C11 Execution Platform</p>
+            <h2>C Compiler IDE</h2>
+            <p>Write, compile & run C11 code — powered by WebAssembly</p>
 
             <div class="welcome-actions">
               <button class="welcome-btn welcome-btn-primary" id="btn-welcome-new">
@@ -367,12 +370,15 @@
       <!-- TERMINAL / PANEL RESIZE HANDLE -->
       <div class="terminal-resize" id="terminal-resize"></div>
 
-      <!-- 4. BOTTOM PANEL (Multi-tab: TERMINAL, FLOWCHART, ALGORITHM, COMPILATION STAGES, PROBLEMS, OUTPUT, DEBUG CONSOLE) -->
+      <!-- 4. BOTTOM PANEL (Multi-tab: TERMINAL, VISUAL TUTOR, FLOWCHART, ALGORITHM, COMPILATION STAGES, PROBLEMS, OUTPUT, DEBUG CONSOLE) -->
       <section class="terminal-panel" id="terminal-panel">
         <div class="terminal-header" id="terminal-header-bar">
           <div class="terminal-tabs">
             <button class="terminal-tab active" id="ptab-terminal" data-panel="terminal">
               <i class="codicon codicon-terminal"></i> TERMINAL
+            </button>
+            <button class="terminal-tab" id="ptab-tutor" data-panel="tutor">
+              <i class="codicon codicon-graph"></i> VISUAL TUTOR
             </button>
             <button class="terminal-tab" id="ptab-flowchart" data-panel="flowchart">
               <i class="codicon codicon-git-merge"></i> FLOWCHART
@@ -418,21 +424,57 @@
             </div>
           </div>
 
-          <!-- 2. Flowchart Panel Content -->
+          <!-- 2. Visual Tutor (Cytoscape Visual Memory Debugger) -->
+          <div class="panel-body-content hidden" id="pbody-tutor">
+            
+            <!-- PythonTutor Navigation & Control Bar -->
+            <div class="tutor-control-bar">
+              <div class="tutor-nav-btn-group">
+                <button class="tutor-ctrl-btn" id="tutor-btn-first" title="First step">
+                  <i class="codicon codicon-arrow-left"></i> First
+                </button>
+                <button class="tutor-ctrl-btn" id="tutor-btn-prev" title="Step Back">
+                  <i class="codicon codicon-chevron-left"></i> Back
+                </button>
+                <button class="tutor-ctrl-btn primary" id="tutor-btn-next" title="Step Forward">
+                  Next <i class="codicon codicon-chevron-right"></i>
+                </button>
+                <button class="tutor-ctrl-btn" id="tutor-btn-last" title="Last step">
+                  Last <i class="codicon codicon-arrow-right"></i>
+                </button>
+              </div>
+
+              <div class="tutor-slider-wrapper">
+                <input type="range" class="tutor-step-slider" id="tutor-step-slider" min="0" max="0" value="0" step="1" />
+              </div>
+
+              <span class="tutor-step-badge" id="tutor-step-label">Step 0 of 0</span>
+
+              <div class="tutor-line-desc" id="tutor-line-desc">
+                <i class="codicon codicon-debug-step-over"></i> <span id="tutor-desc-text">Ready to step through code execution.</span>
+              </div>
+            </div>
+
+            <!-- Cytoscape Graph Canvas -->
+            <div id="tutor-cy-container" style="flex: 1; width: 100%; min-height: 0; height: 100%; background: #111; position: relative; overflow: hidden;"></div>
+
+          </div>
+
+          <!-- 3. Flowchart Panel Content -->
           <div class="panel-body-content hidden" id="pbody-flowchart">
             <div id="flowchart-panel-container" class="flowchart-container">
               <div class="dim font-11 padding-6">Click refresh or switch to Flowchart view to render visual Mermaid graph.</div>
             </div>
           </div>
 
-          <!-- 3. Algorithm Panel Content -->
+          <!-- 4. Algorithm Panel Content -->
           <div class="panel-body-content hidden" id="pbody-algorithm">
             <div class="algorithm-box" id="algorithm-panel-container">
               <!-- Populated by JS -->
             </div>
           </div>
 
-          <!-- 4. Compilation Stages Panel Content -->
+          <!-- 5. Compilation Stages Panel Content -->
           <div class="panel-body-content hidden" id="pbody-stages">
             <div class="stage-tabs-nav-horizontal">
               <button class="stage-nav-btn active" id="btn-stage-pp" data-stage="pp">
@@ -454,7 +496,7 @@
             </div>
           </div>
 
-          <!-- 5. Problems Panel Content -->
+          <!-- 6. Problems Panel Content -->
           <div class="panel-body-content hidden" id="pbody-problems">
             <div class="problems-list" id="problems-list">
               <div class="problems-empty">
@@ -464,14 +506,14 @@
             </div>
           </div>
 
-          <!-- 6. Output Panel Content -->
+          <!-- 7. Output Panel Content -->
           <div class="panel-body-content hidden" id="pbody-output">
             <div class="output-log" id="output-log">
               <div class="term-line term-sys">C Compiler Pipeline Output Log — Ready.</div>
             </div>
           </div>
 
-          <!-- 7. Debug Console Content -->
+          <!-- 8. Debug Console Content -->
           <div class="panel-body-content hidden" id="pbody-debug">
             <div class="debug-console-wrapper">
               <div class="debug-log" id="debug-log">
