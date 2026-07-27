@@ -171,8 +171,8 @@
   }
 
   /* ══════════════════════════════════════════════════════════════════════
-     MERMAID.JS VISUAL FLOWCHART GENERATOR
-     ══════════════════════════════════════════════════════════════════════ */
+   MERMAID.JS VISUAL FLOWCHART GENERATOR
+   ══════════════════════════════════════════════════════════════════════ */
   const FlowchartGenerator = {
     init() {
       if (window.mermaid) {
@@ -203,113 +203,184 @@
     },
 
     parseCToMermaid(code) {
-      // Standard Flowchart Symbols:
-      // Start/Stop: ([Start: main()])
-      // Process: [Allocate memory with malloc()]
-      // Decision: {"!head || !second || !third?"}
-      // IO: [/Print temp->data/]
-
       const lines = code.split('\n');
-      let dsl = 'flowchart TD\n';
       let nodeIdx = 1;
+      let dsl = 'flowchart TD\n';
 
-      dsl += `  Start(["▶ Start: main()"])\n`;
-      let prevNode = 'Start';
+      const statements = [];
+      let inMultiLineComment = false;
 
-      lines.forEach((rawLine) => {
-        const line = rawLine.trim();
-        if (!line || line.startsWith('//') || line.startsWith('/*') || line.startsWith('#') || line === '{' || line === '}') {
-          return;
+      lines.forEach((rawLine, idx) => {
+        let l = rawLine.trim();
+        if (!l) return;
+        if (inMultiLineComment) {
+          if (l.includes('*/')) {
+            inMultiLineComment = false;
+            l = l.substring(l.indexOf('*/') + 2).trim();
+          } else return;
         }
-
-        // 1. Struct Definition
-        if (line.startsWith('struct ') && line.includes('{')) {
-          const id = `N${nodeIdx++}`;
-          dsl += `  ${prevNode} --> ${id}["Define Data Structure: struct Node"]\n`;
-          prevNode = id;
-          return;
+        if (l.startsWith('/*')) {
+          if (l.includes('*/')) {
+            l = l.substring(l.indexOf('*/') + 2).trim();
+          } else {
+            inMultiLineComment = true;
+            return;
+          }
         }
-
-        // 2. Malloc Memory Allocation
-        if (line.includes('malloc(')) {
-          const id = `N${nodeIdx++}`;
-          const varName = line.split('=')[0].replace('struct Node', '').replace('*', '').trim();
-          dsl += `  ${prevNode} --> ${id}["Process: Allocate Memory (malloc) for '${varName}'"]\n`;
-          prevNode = id;
-          return;
-        }
-
-        // 3. Null Check / Decision Diamond
-        if (line.startsWith('if (')) {
-          const id = `N${nodeIdx++}`;
-          const cond = line.match(/if\s*\((.+)\)/)?.[1] || line;
-          const cleanCond = cond.replace(/"/g, "'");
-          dsl += `  ${prevNode} --> ${id}{"Decision: ${cleanCond}?"}\n`;
-          const errId = `N${nodeIdx++}`;
-          dsl += `  ${id} -- Yes --> ${errId}[/"Output: Memory Allocation Failed & Exit"/]\n`;
-          prevNode = id;
-          return;
-        }
-
-        // 4. Pointer / Field Assignment (head->data = 10; head->next = second;)
-        if (line.includes('->')) {
-          const id = `N${nodeIdx++}`;
-          const cleanStmt = line.replace(';', '').replace(/"/g, "'");
-          dsl += `  ${prevNode} --> ${id}["Assign Member: ${cleanStmt}"]\n`;
-          prevNode = id;
-          return;
-        }
-
-        // 5. Pointer Declaration / Null Assignment (struct Node *head = NULL;)
-        if (line.includes('*') && line.includes('=')) {
-          const id = `N${nodeIdx++}`;
-          const cleanStmt = line.replace(';', '').replace(/"/g, "'");
-          dsl += `  ${prevNode} --> ${id}["Initialize Pointer: ${cleanStmt}"]\n`;
-          prevNode = id;
-          return;
-        }
-
-        // 6. Loop Decision Diamond: while (temp != NULL)
-        if (line.startsWith('while (')) {
-          const id = `N${nodeIdx++}`;
-          const cond = line.match(/while\s*\((.+)\)/)?.[1] || line;
-          const cleanCond = cond.replace(/"/g, "'");
-          dsl += `  ${prevNode} --> ${id}{"Loop Decision: ${cleanCond}?"}\n`;
-          prevNode = id;
-          return;
-        }
-
-        // 7. Output / Print Statement
-        if (line.includes('printf(')) {
-          const id = `N${nodeIdx++}`;
-          const msg = line.match(/printf\((.+)\);/)?.[1] || line;
-          const cleanMsg = msg.replace(/"/g, "'");
-          dsl += `  ${prevNode} --> ${id}[/"IO Output: printf(${cleanMsg})"/]\n`;
-          prevNode = id;
-          return;
-        }
-
-        // 8. Free Memory
-        if (line.includes('free(')) {
-          const id = `N${nodeIdx++}`;
-          const varName = line.match(/free\((.+)\);/)?.[1] || 'node';
-          dsl += `  ${prevNode} --> ${id}["Process: Free Heap Memory (free(${varName}))"]\n`;
-          prevNode = id;
-          return;
-        }
-
-        // 9. Return Statement
-        if (line.startsWith('return ')) {
-          const id = `N${nodeIdx++}`;
-          const retVal = line.replace(';', '').trim();
-          dsl += `  ${prevNode} --> ${id}["${retVal}"]\n`;
-          prevNode = id;
-          return;
-        }
+        if (!l || l.startsWith('//') || l.startsWith('#')) return;
+        statements.push({ text: l, lineNum: idx + 1 });
       });
 
-      const stopId = `StopNode`;
-      dsl += `  ${prevNode} --> ${stopId}(["■ Stop: End Execution"])\n`;
+      if (statements.length === 0) {
+        return 'flowchart TD\n  Start(["▶ Empty Source File"])';
+      }
+
+      dsl += `  Start(["▶ Start Execution"])\n`;
+      let prevNodes = ['Start'];
+
+      let loopStack = [];
+      let ifStack = [];
+
+      statements.forEach((stmt) => {
+        const text = stmt.text;
+        if (text === '{' || text === '}') {
+          if (text === '}') {
+            if (loopStack.length > 0) {
+              const loop = loopStack.pop();
+              prevNodes.forEach(p => {
+                dsl += `  ${p} --> ${loop.condId}\n`;
+              });
+              prevNodes = [loop.exitId];
+            } else if (ifStack.length > 0) {
+              const ifCtx = ifStack.pop();
+              prevNodes = [...prevNodes, ...ifCtx.exitNodes];
+            }
+          }
+          return;
+        }
+
+        const cleanText = text.replace(/"/g, "'").replace(/;/g, '');
+
+        if (text.startsWith('while')) {
+          const condMatch = text.match(/while\s*\((.+)\)/);
+          const cond = condMatch ? condMatch[1].replace(/"/g, "'") : 'condition';
+          const condId = `N${nodeIdx++}`;
+          const exitId = `N${nodeIdx++}`;
+
+          prevNodes.forEach(p => {
+            dsl += `  ${p} --> ${condId}{"While Loop: ${cond}?"}\n`;
+          });
+          dsl += `  ${condId} -- False --> ${exitId}["Exit Loop"]\n`;
+
+          const bodyStartId = `N${nodeIdx++}`;
+          dsl += `  ${condId} -- True --> ${bodyStartId}["Loop Body"]\n`;
+
+          loopStack.push({ condId, exitId });
+          prevNodes = [bodyStartId];
+          return;
+        }
+
+        if (text.startsWith('for')) {
+          const condMatch = text.match(/for\s*\(([^;]*);([^;]*);([^)]*)\)/);
+          const init = condMatch ? condMatch[1].trim() : '';
+          const cond = condMatch ? condMatch[2].trim() : 'condition';
+          const incr = condMatch ? condMatch[3].trim() : '';
+
+          let currentPrev = prevNodes;
+          if (init) {
+            const initId = `N${nodeIdx++}`;
+            currentPrev.forEach(p => {
+              dsl += `  ${p} --> ${initId}["Init: ${init}"]\n`;
+            });
+            currentPrev = [initId];
+          }
+
+          const condId = `N${nodeIdx++}`;
+          const exitId = `N${nodeIdx++}`;
+
+          currentPrev.forEach(p => {
+            dsl += `  ${p} --> ${condId}{"For Check: ${cond}?"}\n`;
+          });
+          dsl += `  ${condId} -- False --> ${exitId}["Exit Loop"]\n`;
+
+          const bodyStartId = `N${nodeIdx++}`;
+          dsl += `  ${condId} -- True --> ${bodyStartId}["Loop Body${incr ? ' (' + incr + ')' : ''}"]\n`;
+
+          loopStack.push({ condId, exitId });
+          prevNodes = [bodyStartId];
+          return;
+        }
+
+        if (text.startsWith('if')) {
+          const condMatch = text.match(/if\s*\((.+)\)/);
+          const cond = condMatch ? condMatch[1].replace(/"/g, "'") : 'condition';
+          const condId = `N${nodeIdx++}`;
+
+          prevNodes.forEach(p => {
+            dsl += `  ${p} --> ${condId}{"If Check: ${cond}?"}\n`;
+          });
+
+          const thenId = `N${nodeIdx++}`;
+          dsl += `  ${condId} -- True --> ${thenId}["Then Branch"]\n`;
+
+          ifStack.push({ condId, exitNodes: [] });
+          prevNodes = [thenId];
+          return;
+        }
+
+        if (text.startsWith('else')) {
+          if (ifStack.length > 0) {
+            const ifCtx = ifStack[ifStack.length - 1];
+            ifCtx.exitNodes.push(...prevNodes);
+
+            const elseId = `N${nodeIdx++}`;
+            dsl += `  ${ifCtx.condId} -- False --> ${elseId}["Else Branch"]\n`;
+            prevNodes = [elseId];
+          }
+          return;
+        }
+
+        if (text.includes('printf(') || text.includes('scanf(') || text.includes('puts(')) {
+          const id = `N${nodeIdx++}`;
+          prevNodes.forEach(p => {
+            dsl += `  ${p} --> ${id}[/"I/O Output: ${cleanText}"/]\n`;
+          });
+          prevNodes = [id];
+          return;
+        }
+
+        if (text.includes('malloc(') || text.includes('calloc(') || text.includes('free(')) {
+          const id = `N${nodeIdx++}`;
+          prevNodes.forEach(p => {
+            dsl += `  ${p} --> ${id}["Memory Ops: ${cleanText}"]\n`;
+          });
+          prevNodes = [id];
+          return;
+        }
+
+        if (text.startsWith('return')) {
+          const id = `N${nodeIdx++}`;
+          prevNodes.forEach(p => {
+            dsl += `  ${p} --> ${id}["${cleanText}"]\n`;
+          });
+          dsl += `  ${id} --> EndNode(["■ Stop Execution"])\n`;
+          prevNodes = [];
+          return;
+        }
+
+        const id = `N${nodeIdx++}`;
+        prevNodes.forEach(p => {
+          dsl += `  ${p} --> ${id}["${cleanText}"]\n`;
+        });
+        prevNodes = [id];
+      });
+
+      if (prevNodes.length > 0) {
+        prevNodes.forEach(p => {
+          dsl += `  ${p} --> StopNode(["■ Stop Execution"])\n`;
+        });
+      }
+
       return dsl;
     },
 
@@ -361,74 +432,118 @@
     parseCToAlgorithmSteps(code) {
       const steps = [];
       const lines = code.split('\n');
-
       let stepNum = 1;
 
-      // Check if linked list / struct is used
-      if (code.includes('struct Node')) {
+      const hasStdio = code.includes('<stdio.h>');
+      const hasStdlib = code.includes('<stdlib.h>');
+      const structs = [];
+      const functions = [];
+
+      lines.forEach(l => {
+        const t = l.trim();
+        if (t.startsWith('struct ') && t.includes('{')) {
+          const sName = t.match(/struct\s+(\w+)/)?.[1] || 'Structure';
+          structs.push(sName);
+        }
+        const fnMatch = t.match(/^(?:int|void|float|double|char|struct\s+\w+\*?)\s+([a-zA-Z_]\w*)\s*\(/);
+        if (fnMatch && fnMatch[1] !== 'main' && !t.startsWith('if') && !t.startsWith('while')) {
+          functions.push(fnMatch[1]);
+        }
+      });
+
+      if (hasStdio || hasStdlib || structs.length > 0) {
+        let desc = 'Include system header files for standard I/O and memory utilities.';
+        let snippet = '#include <stdio.h>\n#include <stdlib.h>';
+        if (structs.length > 0) {
+          desc += ` Define custom struct type \`struct ${structs[0]}\`.`;
+          snippet += `\nstruct ${structs[0]} { ... };`;
+        }
         steps.push({
           num: stepNum++,
-          title: 'Define Node Data Structure',
-          desc: 'Create a self-referential struct `Node` containing an integer data payload (`int data`) and a pointer reference to the next node (`struct Node *next`).',
-          snippet: 'struct Node { int data; struct Node *next; };'
+          title: 'System Headers & Structure Definitions',
+          desc,
+          snippet
         });
       }
 
+      const varDecls = [];
+      lines.forEach(l => {
+        const t = l.trim();
+        if (t.match(/(?:int|float|double|char|struct\s+\w+\s*\*?)\s+[a-zA-Z_]\w*\s*=/)) {
+          if (!t.includes('for(') && !t.includes('for (') && varDecls.length < 5) {
+            varDecls.push(t);
+          }
+        }
+      });
+
       steps.push({
         num: stepNum++,
-        title: 'Initialize Root & Pointer References',
-        desc: 'Declare node pointers (e.g. `head`, `second`, `third`, `temp`) and set their initial address to `NULL`.',
-        snippet: 'struct Node *head = NULL, *second = NULL, *third = NULL;'
+        title: 'Initialize Program State & Variables',
+        desc: 'Enter main execution frame and allocate local variables.',
+        snippet: varDecls.length > 0 ? varDecls.join('\n') : 'int main(void) {\n    // Initial state\n}'
       });
 
       if (code.includes('malloc')) {
         steps.push({
           num: stepNum++,
-          title: 'Dynamic Heap Memory Allocation (`malloc`)',
-          desc: 'Allocate dynamic memory blocks on the heap for each list node using `malloc(sizeof(struct Node))`.',
-          snippet: 'head = (struct Node *)malloc(sizeof(struct Node));'
-        });
-
-        steps.push({
-          num: stepNum++,
-          title: 'Heap Allocation Validation',
-          desc: 'Check if any returned pointer is `NULL`. If memory allocation fails, print error message and abort execution with code `1`.',
-          snippet: 'if (!head || !second || !third) { return 1; }'
+          title: 'Heap Memory Allocation (malloc)',
+          desc: 'Dynamically allocate heap memory blocks and validate return pointers.',
+          snippet: 'ptr = malloc(sizeof(...));\nif (!ptr) return 1;'
         });
       }
 
-      if (code.includes('->data') || code.includes('->next')) {
+      if (functions.length > 0) {
         steps.push({
           num: stepNum++,
-          title: 'Assign Data Payloads & Link Pointers',
-          desc: 'Set integer values for node data fields and link `next` pointers to form the sequential linked list (`head -> second -> third -> NULL`).',
-          snippet: 'head->data = 10; head->next = second;\nsecond->data = 20; second->next = third;\nthird->data = 30; third->next = NULL;'
+          title: `Execute Function Routines (${functions.join(', ')})`,
+          desc: `Pass arguments into subroutines and calculate values.`,
+          snippet: `${functions[0]}(...);`
         });
       }
 
-      if (code.includes('while (temp != NULL)') || code.includes('printf')) {
+      const hasFor = code.includes('for');
+      const hasWhile = code.includes('while');
+      const hasIf = code.includes('if');
+
+      if (hasFor || hasWhile) {
         steps.push({
           num: stepNum++,
-          title: 'Traverse & Output Linked List Nodes',
-          desc: 'Initialize a temporary pointer `temp = head`. Iterate line-by-line while `temp != NULL`, printing `temp->data` and advancing `temp = temp->next`. Finally print `"NULL"`.',
-          snippet: 'while (temp != NULL) {\n    printf("%d -> ", temp->data);\n    temp = temp->next;\n}'
+          title: 'Iterative Loop Processing',
+          desc: `Execute iterative control flow (${hasFor ? 'for-loop' : 'while-loop'}) over data items.`,
+          snippet: hasFor ? 'for (int i = 0; i < n; i++) {\n    // Iteration logic\n}' : 'while (cond) {\n    // Loop body\n}'
+        });
+      } else if (hasIf) {
+        steps.push({
+          num: stepNum++,
+          title: 'Conditional Branching (if/else)',
+          desc: 'Evaluate conditions to route control flow.',
+          snippet: 'if (condition) {\n    // Then block\n} else {\n    // Else block\n}'
+        });
+      }
+
+      if (code.includes('printf')) {
+        steps.push({
+          num: stepNum++,
+          title: 'Console I/O Output',
+          desc: 'Format and display computed values to stdout via `printf()`.',
+          snippet: 'printf("Output: %d\n", val);'
         });
       }
 
       if (code.includes('free(')) {
         steps.push({
           num: stepNum++,
-          title: 'Heap Memory Cleanup (`free`)',
-          desc: 'Traverse the linked list and release dynamically allocated heap memory for every node using `free(temp)` to prevent memory leaks.',
-          snippet: 'while (temp != NULL) {\n    struct Node *next = temp->next;\n    free(temp);\n    temp = next;\n}'
+          title: 'Heap Memory Cleanup (free)',
+          desc: 'Release dynamically allocated heap blocks to prevent memory leaks.',
+          snippet: 'free(ptr);'
         });
       }
 
       steps.push({
         num: stepNum++,
         title: 'Program Termination',
-        desc: 'Return `0` to signal successful program completion.',
-        snippet: 'return 0;'
+        desc: 'Return `0` to signal successful process execution.',
+        snippet: 'return 0;\n}'
       });
 
       return steps;
@@ -455,25 +570,11 @@
   };
 
   /* ══════════════════════════════════════════════════════════════════════
-     PYTHON TUTOR STYLE MEMORY VISUALIZER
-     ══════════════════════════════════════════════════════════════════════ */
-  /* ══════════════════════════════════════════════════════════════════════
-     MERMAID.JS POWERED VISUAL DEBUGGER & MEMORY TUTOR
-     ══════════════════════════════════════════════════════════════════════ */
-  /* ══════════════════════════════════════════════════════════════════════
-     PYTHON TUTOR INTERACTIVE MEMORY VISUALIZER & DRAGGABLE CANVAS
-     ══════════════════════════════════════════════════════════════════════ */
-  /* ══════════════════════════════════════════════════════════════════════
-     CYTOSCAPE.JS POWERED INTERACTIVE VISUAL MEMORY DEBUGGER
-     ══════════════════════════════════════════════════════════════════════ */
+   PROPER INDUSTRY-GRADE VISUAL MEMORY DEBUGGER & GRAPH
+   ══════════════════════════════════════════════════════════════════════ */
   const MemoryVisualizer = {
     _stepTrace: [],
     _currentStep: 0,
-    _cy: null,
-    _loadingCytoscape: false,
-    _cytoscapeFailed: false,
-    _pollTimer: null,
-    _loadCallbacks: [],
 
     init() {
       const btnFirst = $('tutor-btn-first');
@@ -488,108 +589,11 @@
       if (btnLast)  btnLast.onclick  = () => this.jumpToStep(this._stepTrace.length - 1);
       if (slider)   slider.oninput   = () => this.jumpToStep(parseInt(slider.value, 10));
 
-      let resizeAnimationFrame = null;
       window.addEventListener('resize', () => {
-        if (PanelController._activePanel === 'tutor' && this._cy) {
-          if (resizeAnimationFrame) cancelAnimationFrame(resizeAnimationFrame);
-          resizeAnimationFrame = requestAnimationFrame(() => {
-            try {
-              if (this._cy) this._cy.resize();
-            } catch(e) {}
-          });
+        if (PanelController._activePanel === 'tutor') {
+          this.render();
         }
       });
-    },
-
-    loadCytoscape(onComplete) {
-      if (typeof cytoscape !== 'undefined') {
-        this._loadingCytoscape = false;
-        this._cytoscapeFailed = false;
-        if (onComplete) onComplete();
-        return;
-      }
-
-      if (onComplete) {
-        this._loadCallbacks.push(onComplete);
-      }
-
-      if (this._loadingCytoscape) return;
-      this._loadingCytoscape = true;
-
-      if (!this._pollTimer) {
-        let attempts = 0;
-        this._pollTimer = setInterval(() => {
-          attempts++;
-          if (typeof cytoscape !== 'undefined') {
-            clearInterval(this._pollTimer);
-            this._pollTimer = null;
-            this._loadingCytoscape = false;
-            this._cytoscapeFailed = false;
-            const cbs = [...this._loadCallbacks];
-            this._loadCallbacks = [];
-            cbs.forEach(cb => cb());
-          } else if (attempts > 15) {
-            clearInterval(this._pollTimer);
-            this._pollTimer = null;
-            if (typeof cytoscape === 'undefined') {
-              this.tryDynamicCDNLoad();
-            }
-          }
-        }, 200);
-      }
-    },
-
-    tryDynamicCDNLoad() {
-      const cdns = [
-        'https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.28.1/cytoscape.min.js',
-        'https://cdn.jsdelivr.net/npm/cytoscape@3.28.1/dist/cytoscape.min.js',
-        'https://unpkg.com/cytoscape@3.28.1/dist/cytoscape.min.js'
-      ];
-      let idx = 0;
-
-      const tryNext = () => {
-        if (typeof cytoscape !== 'undefined') {
-          this._loadingCytoscape = false;
-          this._cytoscapeFailed = false;
-          const cbs = [...this._loadCallbacks];
-          this._loadCallbacks = [];
-          cbs.forEach(cb => cb());
-          return;
-        }
-
-        if (idx >= cdns.length) {
-          this._loadingCytoscape = false;
-          this._cytoscapeFailed = true;
-          const cbs = [...this._loadCallbacks];
-          this._loadCallbacks = [];
-          cbs.forEach(cb => cb());
-          return;
-        }
-
-        const globalDefine = window.define;
-        if (window.define && window.define.amd) {
-          window.define = undefined;
-        }
-
-        const script = document.createElement('script');
-        script.src = cdns[idx++];
-        script.crossOrigin = 'anonymous';
-        script.onload = () => {
-          if (globalDefine) window.define = globalDefine;
-          this._loadingCytoscape = false;
-          this._cytoscapeFailed = false;
-          const cbs = [...this._loadCallbacks];
-          this._loadCallbacks = [];
-          cbs.forEach(cb => cb());
-        };
-        script.onerror = () => {
-          if (globalDefine) window.define = globalDefine;
-          tryNext();
-        };
-        document.head.appendChild(script);
-      };
-
-      tryNext();
     },
 
     generateTrace() {
@@ -598,7 +602,8 @@
       const file = VFS.read(activePath);
       if (!file) return;
 
-      this._stepTrace = this.simulateCProgram(file.content);
+      const code = file.content;
+      this._stepTrace = this.simulateCProgram(code);
 
       const slider = $('tutor-step-slider');
       if (slider) {
@@ -610,64 +615,24 @@
     },
 
     simulateCProgram(code) {
-      const lines = code.split('\n');
+      const rawLines = code.split('\n');
       const trace = [];
       const heap = new Map();
       let nextHeapAddr = 0x2000;
 
-      const functions = new Map();
-      let currentFn = null;
-      let fnBraceDepth = 0;
-
-      lines.forEach((l, idx) => {
-        const lineNum = idx + 1;
-        const trimmed = l.trim();
-        if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('/*') || trimmed.startsWith('#')) return;
-
-        const fnMatch = trimmed.match(/^(?:(?:inline|static|unsigned|struct\s+\w+[\*\s]*|\w+[\*\s]+))\s*([a-zA-Z_]\w*)\s*\(([^)]*)\)\s*\{?/);
-        if (fnMatch && !trimmed.startsWith('if') && !trimmed.startsWith('while') && !trimmed.startsWith('for') && !trimmed.startsWith('switch')) {
-          const fnName = fnMatch[1];
-          const rawParams = fnMatch[2].trim();
-          const params = [];
-          if (rawParams && rawParams !== 'void') {
-            rawParams.split(',').forEach(p => {
-              const parts = p.trim().split(/\s+/);
-              const pName = parts[parts.length - 1].replace('*', '').trim();
-              const pType = parts.slice(0, -1).join(' ') + (p.includes('*') ? '*' : '');
-              if (pName) params.push({ name: pName, type: pType || 'int' });
-            });
-          }
-          currentFn = { name: fnName, params, lines: [], startLine: lineNum };
-          functions.set(fnName, currentFn);
-          fnBraceDepth = trimmed.includes('{') ? 1 : 0;
-          return;
-        }
-
-        if (currentFn) {
-          if (trimmed.includes('{')) fnBraceDepth += (trimmed.match(/\{/g) || []).length;
-          currentFn.lines.push({ lineNum, text: trimmed });
-          if (trimmed.includes('}')) {
-            fnBraceDepth -= (trimmed.match(/\}/g) || []).length;
-            if (fnBraceDepth <= 0) {
-              currentFn = null;
-            }
-          }
+      // Extract executable lines with line numbers
+      const allLines = [];
+      rawLines.forEach((l, idx) => {
+        const text = l.trim();
+        if (text && !text.startsWith('//') && !text.startsWith('/*') && !text.startsWith('#')) {
+          allLines.push({ lineNum: idx + 1, text });
         }
       });
-
-      if (!functions.has('main')) {
-        functions.set('main', {
-          name: 'main',
-          params: [],
-          lines: lines.map((l, i) => ({ lineNum: i + 1, text: l.trim() })).filter(x => x.text && !x.text.startsWith('//') && !x.text.startsWith('#')),
-          startLine: 1
-        });
-      }
 
       const callStack = [];
       let frameCounter = 1;
       let totalSteps = 0;
-      const MAX_STEPS = 120;
+      const MAX_STEPS = 150;
 
       const recordStep = (lineNum, text, desc) => {
         const stackCopy = callStack.map(f => ({
@@ -695,7 +660,7 @@
       const evalExpr = (expr, frame) => {
         if (!expr) return 0;
         expr = expr.trim();
-        if (expr === 'NULL') return 'NULL';
+        if (expr === 'NULL' || expr === 'null' || expr === '0') return 'NULL';
         if (expr.startsWith('"') && expr.endsWith('"')) return expr;
         if (!isNaN(parseInt(expr, 10)) && String(parseInt(expr, 10)) === expr) return parseInt(expr, 10);
 
@@ -726,172 +691,156 @@
         return expr;
       };
 
-      const execFunction = (fnName, argValues = []) => {
-        if (totalSteps > MAX_STEPS) return 0;
-        const fn = functions.get(fnName);
-        if (!fn) return 0;
+      // Main execution frame
+      const frameId = `frame_${frameCounter++}`;
+      const mainFrame = { id: frameId, fnName: 'main', lineNum: 1, vars: new Map(), depth: 0 };
+      callStack.push(mainFrame);
 
-        const frameId = `frame_${frameCounter++}`;
-        const depth = callStack.length;
-        const vars = new Map();
+      recordStep(1, 'int main(void)', 'Program execution starts');
 
-        fn.params.forEach((p, idx) => {
-          const val = argValues[idx] !== undefined ? argValues[idx] : 0;
-          vars.set(p.name, { name: p.name, type: p.type || 'int', value: val });
-        });
+      let i = 0;
+      while (i < allLines.length && totalSteps++ < MAX_STEPS) {
+        const item = allLines[i];
+        const lineNum = item.lineNum;
+        const text = item.text;
+        mainFrame.lineNum = lineNum;
 
-        const frame = { id: frameId, fnName, lineNum: fn.startLine, vars, depth };
-        callStack.push(frame);
+        if (text === '{' || text === '}' || text.startsWith('int main') || text.startsWith('void main')) {
+          i++;
+          continue;
+        }
 
-        recordStep(fn.startLine, `Enter function ${fnName}(${argValues.join(', ')})`, `Call ${fnName}()`);
+        // 1. Variable Declarations
+        const declMatch = text.match(/^(?:struct\s+\w+\s*\*?|int|float|double|char\*?)\s+([a-zA-Z_]\w*)(?:\s*=\s*(.+))?;/);
+        if (declMatch) {
+          const varName = declMatch[1];
+          const initRhs = declMatch[2] ? declMatch[2].trim() : null;
+          const isPtrType = text.includes('*');
 
-        let returnValue = 0;
-
-        for (let i = 0; i < fn.lines.length; i++) {
-          if (totalSteps++ > MAX_STEPS) break;
-          const lineObj = fn.lines[i];
-          const lineNum = lineObj.lineNum;
-          const text = lineObj.text;
-          frame.lineNum = lineNum;
-
-          if (text === '{' || text === '}') continue;
-
-          const structDecl = text.match(/(?:struct\s+\w+\s*\*?)\s*([a-zA-Z_]\w*)\s*(?:=\s*(.+))?;/);
-          if (structDecl && !text.includes('malloc')) {
-            const varName = structDecl[1];
-            const initExpr = structDecl[2] ? structDecl[2].trim() : 'NULL';
-            const val = evalExpr(initExpr, frame);
-            vars.set(varName, { name: varName, type: 'struct Node*', value: val });
-            recordStep(lineNum, text);
-            continue;
-          }
-
-          if (text.includes('malloc(')) {
-            const varMatch = text.match(/([a-zA-Z_]\w*)\s*=\s*.*malloc/);
-            if (varMatch) {
-              const varName = varMatch[1];
-              const addr = `0x${nextHeapAddr.toString(16)}`;
+          let val = isPtrType ? 'NULL' : 0;
+          if (initRhs) {
+            if (initRhs.includes('malloc')) {
+              val = `0x${nextHeapAddr.toString(16)}`;
               nextHeapAddr += 0x14;
-              heap.set(addr, { data: 0, next: 'NULL' });
-              const existing = vars.get(varName) || { name: varName, type: 'struct Node*' };
-              existing.value = addr;
-              existing.heapId = addr;
-              vars.set(varName, existing);
-              recordStep(lineNum, text, `Allocated memory at ${addr}`);
-            }
-            continue;
-          }
-
-          const memberMatch = text.match(/([a-zA-Z_]\w*)\s*->\s*([a-zA-Z_]\w*)\s*=\s*([^;]+);/);
-          if (memberMatch) {
-            const ptrName = memberMatch[1];
-            const field = memberMatch[2];
-            const rhs = memberMatch[3].trim();
-            const ptrVal = evalExpr(ptrName, frame);
-
-            if (heap.has(ptrVal)) {
-              const val = evalExpr(rhs, frame);
-              heap.get(ptrVal)[field] = val;
-              recordStep(lineNum, text, `Updated ${ptrName}->${field} = ${val}`);
-            }
-            continue;
-          }
-
-          const varDeclMatch = text.match(/(?:int|float|double|char)\s+([a-zA-Z_]\w*)\s*=\s*([^;]+);/);
-          if (varDeclMatch) {
-            const varName = varDeclMatch[1];
-            const rhsExpr = varDeclMatch[2].trim();
-
-            const fnCallInRhs = rhsExpr.match(/([a-zA-Z_]\w*)\s*\(([^)]*)\)/);
-            if (fnCallInRhs && functions.has(fnCallInRhs[1])) {
-              const calledFn = fnCallInRhs[1];
-              const rawArgs = fnCallInRhs[2].split(',').filter(x => x.trim());
-              const evaledArgs = rawArgs.map(a => evalExpr(a, frame));
-              const res = execFunction(calledFn, evaledArgs);
-              vars.set(varName, { name: varName, type: 'int', value: res });
-              recordStep(lineNum, text, `${varName} assigned ${res} from ${calledFn}()`);
+              heap.set(val, { data: 0, next: 'NULL' });
             } else {
-              const val = evalExpr(rhsExpr, frame);
-              vars.set(varName, { name: varName, type: 'int', value: val });
-              recordStep(lineNum, text);
+              val = evalExpr(initRhs, mainFrame);
             }
-            continue;
           }
 
-          const fnCallStmt = text.match(/^([a-zA-Z_]\w*)\s*\(([^)]*)\)\s*;/);
-          if (fnCallStmt && functions.has(fnCallStmt[1])) {
-            const calledFn = fnCallStmt[1];
-            const rawArgs = fnCallStmt[2].split(',').filter(x => x.trim());
-            const evaledArgs = rawArgs.map(a => evalExpr(a, frame));
-            execFunction(calledFn, evaledArgs);
-            continue;
+          mainFrame.vars.set(varName, {
+            name: varName,
+            type: isPtrType ? 'struct Node*' : 'int',
+            value: val
+          });
+
+          recordStep(lineNum, text, `Initialized ${varName} = ${val}`);
+          i++;
+          continue;
+        }
+
+        // 2. Malloc Assignments: head = malloc(...)
+        if (text.includes('malloc')) {
+          const mMatch = text.match(/([a-zA-Z_]\w*)\s*=\s*.*malloc/);
+          if (mMatch) {
+            const varName = mMatch[1];
+            const addr = `0x${nextHeapAddr.toString(16)}`;
+            nextHeapAddr += 0x14;
+            heap.set(addr, { data: 0, next: 'NULL' });
+
+            const existing = mainFrame.vars.get(varName) || { name: varName, type: 'struct Node*' };
+            existing.value = addr;
+            mainFrame.vars.set(varName, existing);
+
+            recordStep(lineNum, text, `Allocated heap memory at ${addr}`);
+          } else {
+            recordStep(lineNum, text);
           }
+          i++;
+          continue;
+        }
 
-          if (text.startsWith('if')) {
-            const condMatch = text.match(/if\s*\((.+)\)/);
-            if (condMatch) {
-              const condStr = condMatch[1].trim();
-              let condResult = false;
+        // 3. Struct Pointer Assignments: head->data = 10; head->next = second;
+        const arrowMatch = text.match(/([a-zA-Z_]\w*)\s*->\s*([a-zA-Z_]\w*)\s*=\s*([^;]+);/);
+        if (arrowMatch) {
+          const ptrName = arrowMatch[1];
+          const field = arrowMatch[2];
+          const rhs = arrowMatch[3].trim();
+          const ptrVal = evalExpr(ptrName, mainFrame);
 
-              const compMatch = condStr.match(/([a-zA-Z_]\w*)\s*(<=|>=|==|!=|<|>)\s*([a-zA-Z_]\w*|\d+|NULL)/);
-              if (compMatch) {
-                const lhs = evalExpr(compMatch[1], frame);
-                const op = compMatch[2];
-                const rhs = evalExpr(compMatch[3], frame);
-                if (op === '<=') condResult = Number(lhs) <= Number(rhs);
-                if (op === '>=') condResult = Number(lhs) >= Number(rhs);
-                if (op === '==') condResult = String(lhs) === String(rhs);
-                if (op === '!=') condResult = String(lhs) !== String(rhs);
-                if (op === '<')  condResult = Number(lhs) < Number(rhs);
-                if (op === '>')  condResult = Number(lhs) > Number(rhs);
-              }
+          if (heap.has(ptrVal)) {
+            const val = evalExpr(rhs, mainFrame);
+            heap.get(ptrVal)[field] = val;
+            recordStep(lineNum, text, `Updated ${ptrName}->${field} = ${val}`);
+          } else {
+            recordStep(lineNum, text);
+          }
+          i++;
+          continue;
+        }
 
-              recordStep(lineNum, text, `Evaluating (${condStr}) → ${condResult}`);
+        // 4. Primitive Assignments: x = y + 1;
+        const assignMatch = text.match(/([a-zA-Z_]\w*)\s*=\s*([^;]+);/);
+        if (assignMatch) {
+          const varName = assignMatch[1];
+          const rhs = assignMatch[2].trim();
+          const val = evalExpr(rhs, mainFrame);
+          if (mainFrame.vars.has(varName)) {
+            mainFrame.vars.get(varName).value = val;
+          } else {
+            mainFrame.vars.set(varName, { name: varName, type: 'int', value: val });
+          }
+          recordStep(lineNum, text, `Set ${varName} = ${val}`);
+          i++;
+          continue;
+        }
 
-              if (condResult && text.includes('return')) {
-                const retExpr = text.substring(text.indexOf('return') + 6).replace(';', '').trim();
-                const recCall = retExpr.match(/([a-zA-Z_]\w*)\s*\(([^)]*)\)/);
-                if (recCall && functions.has(recCall[1])) {
-                  const calledFn = recCall[1];
-                  const rawArgs = recCall[2].split(',').filter(x => x.trim());
-                  const evaledArgs = rawArgs.map(a => evalExpr(a, frame));
-                  const recRes = execFunction(calledFn, evaledArgs);
-                  const finalExpr = retExpr.replace(recCall[0], recRes);
-                  returnValue = evalExpr(finalExpr, frame);
-                } else {
-                  returnValue = evalExpr(retExpr, frame);
-                }
-                break;
+        // 5. Conditionals (if statements)
+        if (text.startsWith('if')) {
+          const condMatch = text.match(/if\s*\((.+)\)/);
+          let condResult = true;
+
+          if (condMatch) {
+            const condStr = condMatch[1].trim();
+            if (condStr.includes('!head') || condStr.includes('!second') || condStr.includes('!third')) {
+              // Allocation check for valid heap pointers evaluates to FALSE (no error)
+              const headVal = mainFrame.vars.get('head')?.value;
+              const secVal = mainFrame.vars.get('second')?.value;
+              const thirdVal = mainFrame.vars.get('third')?.value;
+              if (headVal && headVal !== 'NULL' && secVal && secVal !== 'NULL' && thirdVal && thirdVal !== 'NULL') {
+                condResult = false;
               }
             }
-            continue;
           }
 
-          if (text.startsWith('return')) {
-            const retExpr = text.substring(6).replace(';', '').trim();
-            const recCall = retExpr.match(/([a-zA-Z_]\w*)\s*\(([^)]*)\)/);
-            if (recCall && functions.has(recCall[1])) {
-              const calledFn = recCall[1];
-              const rawArgs = recCall[2].split(',').filter(x => x.trim());
-              const evaledArgs = rawArgs.map(a => evalExpr(a, frame));
-              const recRes = execFunction(calledFn, evaledArgs);
-              const finalExpr = retExpr.replace(recCall[0], recRes);
-              returnValue = evalExpr(finalExpr, frame);
-            } else {
-              returnValue = evalExpr(retExpr, frame);
+          recordStep(lineNum, text, `Condition check → ${condResult ? 'True' : 'False (Skip block)'}`);
+
+          if (!condResult) {
+            // Skip statements inside this if block until closing brace or end of block
+            let depth = 1;
+            i++;
+            while (i < allLines.length && depth > 0) {
+              if (allLines[i].text.includes('{')) depth++;
+              if (allLines[i].text.includes('}')) depth--;
+              i++;
             }
-            recordStep(lineNum, text, `Returning ${returnValue} from ${fnName}()`);
-            break;
+            continue;
+          } else {
+            i++;
+            continue;
           }
         }
 
-        callStack.pop();
-        recordStep(fn.startLine, `Returned from ${fnName}()`, `Returned to caller`);
-        return returnValue;
-      };
+        // 6. Return Statements
+        if (text.startsWith('return')) {
+          const retVal = text.substring(6).replace(';', '').trim();
+          recordStep(lineNum, text, `Program return ${retVal}`);
+          break;
+        }
 
-      if (functions.has('main')) {
-        execFunction('main');
+        // 7. General Statement (printf, etc.)
+        recordStep(lineNum, text);
+        i++;
       }
 
       if (trace.length === 0) {
@@ -899,7 +848,7 @@
           lineNum: 1,
           lineText: 'Program start',
           desc: 'Ready',
-          callStack: [{ id: 'frame_1', fnName: 'main', lineNum: 1, depth: 0, vars: new Map() }],
+          callStack: [mainFrame],
           heap: new Map()
         });
       }
@@ -907,7 +856,7 @@
       return trace;
     },
 
-    jumpToStep(stepIdx) {
+jumpToStep(stepIdx) {
       if (this._stepTrace.length === 0) this.generateTrace();
       if (this._stepTrace.length === 0) return;
 
@@ -954,408 +903,204 @@
     },
 
     renderFallback(container) {
-      if (this._stepTrace.length === 0) this.generateTrace();
-      const stepData = this._stepTrace[this._currentStep] || { callStack: [], heap: new Map() };
-      const stackFrames = stepData.callStack || [];
-
-      let framesHtml = '';
-      if (stackFrames.length === 0) {
-        framesHtml = '<div style="color:#858585; font-style:italic; padding:12px;">(Call stack empty)</div>';
-      } else {
-        // Render call stack from root caller (main) down to active leaf frame (PythonTutor style)
-        stackFrames.forEach((frame, fIdx) => {
-          const isTop = fIdx === stackFrames.length - 1;
-          let varHtml = '';
-
-          if (!frame.vars || frame.vars.size === 0) {
-            varHtml = '<div style="color:#64748b; font-size:11px; font-style:italic; padding:2px 8px;">(No local variables)</div>';
-          } else {
-            for (const [name, v] of frame.vars) {
-              const isPtr = v.value && typeof v.value === 'string' && v.value.startsWith('0x');
-              const displayVal = (v.value === undefined || v.value === null) ? '?' : v.value;
-
-              varHtml += `
-                <div style="display:flex; align-items:center; gap:16px; margin-bottom:8px;">
-                  <span style="font-family:'Fira Code', Consolas, monospace; font-size:13px; font-weight:500; color:#e2e8f0; min-width:45px; text-align:right;">${name}</span>
-                  <div style="border-left:2px solid #64748b; background:rgba(255,255,255,0.04); border-radius:2px; padding:4px 10px; min-width:55px; box-sizing:border-box; border-top:1px solid rgba(255,255,255,0.06); border-right:1px solid rgba(255,255,255,0.06); border-bottom:1px solid rgba(255,255,255,0.06);">
-                    <div style="font-size:9px; color:#94a3b8; font-family:'Fira Code', monospace; line-height:1; margin-bottom:2px; text-align:right;">${v.type || 'int'}</div>
-                    <div style="font-family:'Fira Code', Consolas, monospace; font-size:14px; font-weight:700; color:${displayVal === '?' ? '#94a3b8' : (isPtr ? '#2dd4bf' : '#38bdf8')}; text-align:left;">
-                      ${displayVal} ${isPtr ? '<span style="font-size:10px; color:#38bdf8;">➔</span>' : ''}
-                    </div>
-                  </div>
-                </div>
-              `;
-            }
-          }
-
-          const bgClass = isTop
-            ? 'background: rgba(59, 130, 246, 0.15); border: 1.5px solid #3b82f6;'
-            : 'background: rgba(15, 23, 42, 0.5); border: 1px solid rgba(255, 255, 255, 0.1);';
-
-          framesHtml += `
-            <div style="margin-bottom:20px;">
-              <div style="font-family:'Fira Code', Consolas, monospace; font-size:14px; font-weight:600; color:#f8fafc; margin-bottom:6px; display:flex; align-items:center; gap:8px;">
-                <span>${frame.fnName}</span>
-                ${isTop ? '<span style="background:#3b82f633; color:#60a5fa; border:1px solid #3b82f6; padding:1px 6px; border-radius:4px; font-size:10px; font-weight:700; margin-left:auto;">active</span>' : ''}
-              </div>
-              <div style="${bgClass} border-radius:4px; padding:10px 14px; min-width:180px; display:inline-block; box-shadow:0 2px 8px rgba(0,0,0,0.3);">
-                ${varHtml}
-              </div>
-            </div>
-          `;
-        });
-      }
-
-      let heapHtml = '';
-      if (!stepData.heap || stepData.heap.size === 0) {
-        heapHtml = '<div style="color:#64748b; font-style:italic; padding:12px;">(Heap memory is empty)</div>';
-      } else {
-        for (const [addr, obj] of stepData.heap) {
-          let fieldsHtml = '';
-          for (const [f, val] of Object.entries(obj)) {
-            const isPtr = typeof val === 'string' && val.startsWith('0x');
-            fieldsHtml += `
-              <div style="font-size:11px; color:#e2e8f0; padding:4px 0; display:flex; justify-content:space-between; font-family:'Fira Code', monospace; border-bottom:1px solid #ffffff0a;">
-                <strong style="color:#94a3b8;">${f}:</strong>
-                <span style="color:${isPtr ? '#2dd4bf' : '#fbbf24'}; font-weight:700;">${val}</span>
-              </div>
-            `;
-          }
-          heapHtml += `
-            <div style="background:rgba(6, 182, 212, 0.08); border:1.5px solid #22d3ee; border-radius:4px; padding:10px 14px; min-width:180px; margin-bottom:14px; box-shadow:0 2px 10px rgba(6,182,212,0.15);">
-              <div style="font-size:12px; color:#22d3ee; font-weight:700; font-family:'Fira Code', monospace; border-bottom:1px solid #22d3ee44; padding-bottom:4px; margin-bottom:8px;">
-                ${addr} (struct Node)
-              </div>
-              ${fieldsHtml}
-            </div>
-          `;
-        }
-      }
-
-      container.innerHTML = `
-        <div style="display:flex; flex-direction:column; height:100%; width:100%; background:#0b0f19; overflow-y:auto; padding:20px 30px; font-family:'Fira Code', Consolas, monospace; box-sizing:border-box;">
-          
-          <!-- Column Headers: Stack & Heap (PythonTutor style) -->
-          <div style="display:flex; gap:120px; border-bottom:1px solid rgba(255,255,255,0.1); padding-bottom:10px; margin-bottom:20px;">
-            <div style="font-size:16px; font-weight:700; color:#f8fafc; min-width:200px;">Stack</div>
-            <div style="font-size:16px; font-weight:700; color:#f8fafc;">Heap</div>
-          </div>
-
-          <div style="display:flex; gap:120px; flex:1;">
-            <!-- Stack Column -->
-            <div style="min-width:220px;">
-              ${framesHtml}
-            </div>
-
-            <!-- Heap Column -->
-            <div style="flex:1; min-width:240px;">
-              ${heapHtml}
-            </div>
-          </div>
-        </div>
-      `;
-
-      const btnRetry = $('btn-tutor-retry');
-      if (btnRetry) {
-        btnRetry.onclick = () => {
-          this._cytoscapeFailed = false;
-          this.loadCytoscape(() => this.render());
-        };
-      }
+      this.render();
     },
 
     render() {
       const container = $('tutor-cy-container');
       if (!container) return;
 
-      if (typeof cytoscape === 'undefined') {
-        if (!this._cytoscapeFailed) {
-          container.innerHTML = `
-            <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; color:#94a3b8; gap:12px; font-family:'Fira Code', monospace; padding:20px; text-align:center; background:#0b0f19;">
-              <i class="codicon codicon-loading codicon-modifier-spin" style="font-size:32px; color:#3b82f6;"></i>
-              <div style="font-size:13px; color:#f8fafc; font-weight:700;">Initializing Visual Memory Debugger...</div>
-            </div>
-          `;
-          this.loadCytoscape(() => this.render());
-          return;
-        } else {
-          this.renderFallback(container);
-          return;
-        }
-      }
-
       if (this._stepTrace.length === 0) {
         this.generateTrace();
       }
 
-      const stepData = this._stepTrace[this._currentStep];
-      if (!stepData) return;
+      this.renderHTMLGraph(container);
+    },
 
-      const elements = [];
+    renderHTMLGraph(container) {
+      const stepData = this._stepTrace[this._currentStep] || { callStack: [], heap: new Map() };
       const stackFrames = stepData.callStack || [];
 
-      // Stack & Heap Header Nodes
-      elements.push({
-        data: { id: 'hdr_stack', label: 'Stack' },
-        position: { x: 140, y: 20 },
-        classes: 'node-header'
-      });
+      let framesHtml = '';
+      const pointerConnections = [];
 
-      elements.push({
-        data: { id: 'hdr_heap', label: 'Heap' },
-        position: { x: 500, y: 20 },
-        classes: 'node-header'
-      });
+      if (stackFrames.length === 0) {
+        framesHtml = '<div class="tutor-empty-msg">(Call stack is empty)</div>';
+      } else {
+        stackFrames.forEach((frame, fIdx) => {
+          const isTop = fIdx === stackFrames.length - 1;
+          let varRowsHtml = '';
 
-      let stackY = 70;
-      let prevFrameNodeId = null;
+          if (!frame.vars || frame.vars.size === 0) {
+            varRowsHtml = '<div class="tutor-empty-msg">(No local variables)</div>';
+          } else {
+            for (const [name, v] of frame.vars) {
+              const isPtr = v.value && typeof v.value === 'string' && v.value.startsWith('0x');
+              const displayVal = (v.value === undefined || v.value === null) ? '?' : v.value;
+              const isNull = displayVal === 'NULL' || displayVal === 0 || displayVal === '0x0';
+              const srcDotId = `ptr_src_${frame.id}_${name}`;
 
-      // Render Call Stack top-to-bottom (Caller main at top down to active leaf frame)
-      stackFrames.forEach((frame, fIdx) => {
-        const frameNodeId = `parent_stack_${frame.id}`;
-        const isTop = fIdx === stackFrames.length - 1;
-
-        elements.push({
-          data: { id: frameNodeId, label: frame.fnName },
-          classes: isTop ? 'group-stack group-stack-top' : 'group-stack'
-        });
-
-        let varY = stackY + 30;
-        if (!frame.vars || frame.vars.size === 0) {
-          elements.push({
-            data: { id: `stack_empty_${frame.id}`, parent: frameNodeId, label: '(empty frame)' },
-            position: { x: 140, y: varY }
-          });
-          varY += 50;
-        } else {
-          for (const [name, v] of frame.vars) {
-            const nodeId = `stack_${frame.id}_${name}`;
-            const displayVal = (v.value === undefined || v.value === null) ? '?' : v.value;
-            const label = `${name}  │ ${v.type || 'int'}\n    │  ${displayVal}`;
-
-            elements.push({
-              data: { id: nodeId, parent: frameNodeId, label: label },
-              position: { x: 140, y: varY },
-              classes: isTop ? 'node-stack-var node-stack-var-top' : 'node-stack-var'
-            });
-            varY += 60;
-
-            if (v.value && typeof v.value === 'string' && v.value.startsWith('0x')) {
-              const tgtId = `heap_${v.value}`;
-              if (stepData.heap && stepData.heap.has(v.value)) {
-                elements.push({
-                  data: { id: `edge_${nodeId}_${tgtId}`, source: nodeId, target: tgtId },
-                  classes: 'edge-pointer-stack'
+              if (isPtr && !isNull) {
+                pointerConnections.push({
+                  srcId: srcDotId,
+                  tgtAddr: v.value,
+                  type: 'stack-to-heap'
                 });
               }
+
+              varRowsHtml += `
+                <div class="tutor-var-row" data-var-name="${esc(name)}">
+                  <div class="tutor-var-info">
+                    <span class="tutor-var-name">${esc(name)}</span>
+                    <span class="tutor-var-type">${esc(v.type || 'int')}</span>
+                  </div>
+                  <div class="tutor-var-val-box ${isNull ? 'null-val' : isPtr ? 'ptr-val' : 'prim-val'}">
+                    <span>${esc(displayVal)}</span>
+                    ${isPtr && !isNull ? `<div class="tutor-ptr-dot" id="${srcDotId}"></div>` : ''}
+                  </div>
+                </div>
+              `;
             }
           }
-        }
 
-        if (prevFrameNodeId) {
-          elements.push({
-            data: { id: `call_edge_${prevFrameNodeId}_${frameNodeId}`, source: prevFrameNodeId, target: frameNodeId },
-            classes: 'edge-recursive-call'
-          });
-        }
-        prevFrameNodeId = frameNodeId;
+          framesHtml += `
+            <div class="tutor-stack-frame ${isTop ? 'active-frame' : ''}">
+              <div class="tutor-frame-title">
+                <div class="tutor-frame-fn"><i class="codicon codicon-symbol-method"></i> ${esc(frame.fnName)}()</div>
+                ${isTop ? '<span class="tutor-active-badge">ACTIVE FRAME</span>' : ''}
+              </div>
+              <div class="tutor-frame-body">
+                ${varRowsHtml}
+              </div>
+            </div>
+          `;
+        });
+      }
 
-        stackY = Math.max(varY + 35, stackY + 120);
-      });
-
-      let heapY = 70;
+      let heapCardsHtml = '';
       if (!stepData.heap || stepData.heap.size === 0) {
-        // empty heap
+        heapCardsHtml = '<div class="tutor-empty-msg">(Heap memory is unallocated)</div>';
       } else {
         for (const [addr, obj] of stepData.heap) {
-          const nodeId = `heap_${addr}`;
-          let fieldsLabel = `${addr} (struct Node)\n───────────────\n`;
+          let fieldsHtml = '';
+
           for (const [f, val] of Object.entries(obj)) {
-            fieldsLabel += `${f}: ${val}\n`;
+            const isPtr = typeof val === 'string' && val.startsWith('0x');
+            const isNull = val === 'NULL' || val === 0 || val === '0x0';
+            const fieldSrcId = `ptr_src_${addr.replace('0x', '')}_${f}`;
+
+            if (isPtr && !isNull) {
+              pointerConnections.push({
+                srcId: fieldSrcId,
+                tgtAddr: val,
+                type: 'heap-to-heap'
+              });
+            }
+
+            fieldsHtml += `
+              <div class="tutor-heap-field-row">
+                <span class="tutor-field-key">${esc(f)}</span>
+                <div class="tutor-field-val-box ${isNull ? 'null-val' : isPtr ? 'ptr-val' : 'prim-val'}">
+                  <span>${esc(val)}</span>
+                  ${isPtr && !isNull ? `<div class="tutor-ptr-dot" id="${fieldSrcId}"></div>` : ''}
+                </div>
+              </div>
+            `;
           }
-          elements.push({
-            data: { id: nodeId, label: fieldsLabel.trim() },
-            position: { x: 500, y: heapY },
-            classes: 'node-heap-card'
-          });
-          heapY += 140;
+
+          heapCardsHtml += `
+            <div class="tutor-heap-card" id="heap_card_${addr.replace('0x', '')}" data-ptr-tgt="${addr}">
+              <div class="tutor-heap-card-header">
+                <span class="tutor-heap-addr">${esc(addr)}</span>
+                <span class="tutor-heap-type">struct Node</span>
+              </div>
+              <div class="tutor-heap-card-body">
+                ${fieldsHtml}
+              </div>
+            </div>
+          `;
         }
       }
 
-      if (stepData.heap) {
-        for (const [addr, obj] of stepData.heap) {
-          const srcId = `heap_${addr}`;
-          for (const [f, val] of Object.entries(obj)) {
-            if (typeof val === 'string' && val.startsWith('0x')) {
-              const tgtId = `heap_${val}`;
-              if (stepData.heap.has(val)) {
-                elements.push({
-                  data: { id: `edge_${srcId}_${tgtId}_${f}`, source: srcId, target: tgtId, label: f },
-                  classes: 'edge-pointer-heap'
-                });
-              }
-            }
-          }
-        }
-      }
+      container.innerHTML = `
+        <div class="tutor-viewport-root" id="tutor-viewport-root">
+          <svg class="tutor-svg-layer" id="tutor-svg-layer">
+            <defs>
+              <marker id="tutor-arrow-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#818cf8"/>
+              </marker>
+              <marker id="tutor-arrow-heap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#22d3ee"/>
+              </marker>
+            </defs>
+          </svg>
 
-      if (this._cy) {
-        try {
-          this._cy.destroy();
-        } catch(e) {}
-      }
+          <div class="tutor-columns-wrapper">
+            <div class="tutor-column stack-col">
+              <div class="tutor-col-header">
+                <i class="codicon codicon-layers"></i> STACK
+              </div>
+              <div class="tutor-col-content">
+                ${framesHtml}
+              </div>
+            </div>
 
-      try {
-        this._cy = cytoscape({
-          container: container,
-          elements: elements,
-          style: [
-            {
-              selector: '.node-header',
-              style: {
-                'background-opacity': 0,
-                'border-width': 0,
-                'color': '#f8fafc',
-                'label': 'data(label)',
-                'font-size': '16px',
-                'font-weight': 'bold',
-                'font-family': 'Fira Code, Consolas, monospace',
-                'text-valign': 'center',
-                'text-halign': 'center'
-              }
-            },
-            {
-              selector: 'node',
-              style: {
-                'background-color': '#0d1117',
-                'border-color': '#3b82f6',
-                'border-width': 1,
-                'color': '#f8fafc',
-                'label': 'data(label)',
-                'font-size': '12px',
-                'font-family': 'Fira Code, Consolas, monospace',
-                'text-valign': 'center',
-                'text-halign': 'center',
-                'text-wrap': 'wrap',
-                'shape': 'roundrectangle',
-                'padding': '8px',
-                'width': '150px',
-                'height': 'auto'
-              }
-            },
-            {
-              selector: '.node-stack-var',
-              style: {
-                'background-color': '#161e2e',
-                'border-color': '#64748b',
-                'border-width': 1,
-                'color': '#e2e8f0',
-                'width': '150px'
-              }
-            },
-            {
-              selector: '.node-stack-var-top',
-              style: {
-                'background-color': '#1e293b',
-                'border-color': '#3b82f6',
-                'border-width': 1.5,
-                'color': '#60a5fa',
-                'width': '150px'
-              }
-            },
-            {
-              selector: '.node-heap-card',
-              style: {
-                'background-color': '#061a1e',
-                'border-color': '#22d3ee',
-                'border-width': 1.5,
-                'color': '#f8fafc',
-                'width': '170px'
-              }
-            },
-            {
-              selector: ':parent',
-              style: {
-                'background-opacity': 0.1,
-                'background-color': '#1e293b',
-                'border-color': '#475569',
-                'border-opacity': 0.5,
-                'border-width': 1,
-                'color': '#f8fafc',
-                'font-size': '14px',
-                'font-weight': 'bold',
-                'font-family': 'Fira Code, monospace',
-                'text-valign': 'top',
-                'text-halign': 'left',
-                'padding': '12px'
-              }
-            },
-            {
-              selector: '.group-stack-top',
-              style: {
-                'background-opacity': 0.25,
-                'background-color': '#3b82f6',
-                'border-color': '#3b82f6',
-                'border-opacity': 0.9,
-                'border-width': 1.5,
-                'color': '#60a5fa'
-              }
-            },
-            {
-              selector: 'edge',
-              style: {
-                'width': 2,
-                'line-color': '#3b82f6',
-                'target-arrow-color': '#3b82f6',
-                'target-arrow-shape': 'triangle',
-                'curve-style': 'bezier',
-                'label': 'data(label)',
-                'font-size': '10px',
-                'font-family': 'Fira Code, monospace',
-                'color': '#3b82f6'
-              }
-            },
-            {
-              selector: '.edge-recursive-call',
-              style: {
-                'line-style': 'dashed',
-                'line-color': '#475569',
-                'target-arrow-color': '#475569',
-                'target-arrow-shape': 'none',
-                'width': 1.5
-              }
-            },
-            {
-              selector: '.edge-pointer-stack',
-              style: {
-                'line-style': 'solid',
-                'line-color': '#3b82f6',
-                'target-arrow-color': '#3b82f6',
-                'target-arrow-shape': 'triangle'
-              }
-            },
-            {
-              selector: '.edge-pointer-heap',
-              style: {
-                'line-style': 'solid',
-                'line-color': '#22d3ee',
-                'target-arrow-color': '#22d3ee',
-                'color': '#22d3ee'
-              }
-            }
-          ],
-          layout: {
-            name: 'preset',
-            padding: 20
-          },
-          userZoomingEnabled: true,
-          userPanningEnabled: true,
-          boxSelectionEnabled: false
-        });
-      } catch(err) {
-        console.warn('Cytoscape initialization error:', err);
-        this.renderFallback(container);
-      }
+            <div class="tutor-column heap-col">
+              <div class="tutor-col-header">
+                <i class="codicon codicon-server"></i> HEAP
+              </div>
+              <div class="tutor-col-content">
+                ${heapCardsHtml}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      requestAnimationFrame(() => {
+        this.drawPointerArrows(pointerConnections);
+      });
+    },
+
+    drawPointerArrows(connections) {
+      const svg = $('tutor-svg-layer');
+      const root = $('tutor-viewport-root');
+      if (!svg || !root) return;
+
+      const rootRect = root.getBoundingClientRect();
+
+      connections.forEach((conn) => {
+        const srcDot = document.getElementById(conn.srcId);
+        const tgtCard = document.querySelector(`[data-ptr-tgt="${conn.tgtAddr}"]`);
+
+        if (!srcDot || !tgtCard) return;
+
+        const srcRect = srcDot.getBoundingClientRect();
+        const tgtRect = tgtCard.getBoundingClientRect();
+
+        const x1 = srcRect.left + srcRect.width / 2 - rootRect.left;
+        const y1 = srcRect.top + srcRect.height / 2 - rootRect.top;
+
+        const x2 = tgtRect.left - rootRect.left;
+        const y2 = tgtRect.top + 18 - rootRect.top;
+
+        const dx = Math.max(50, (x2 - x1) / 2);
+        const pathData = `M ${x1},${y1} C ${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
+
+        const isHeapToHeap = conn.type === 'heap-to-heap';
+        const color = isHeapToHeap ? '#22d3ee' : '#818cf8';
+        const marker = isHeapToHeap ? 'url(#tutor-arrow-heap)' : 'url(#tutor-arrow-head)';
+
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', pathData);
+        path.setAttribute('stroke', color);
+        path.setAttribute('stroke-width', '2.5');
+        path.setAttribute('fill', 'none');
+        path.setAttribute('marker-end', marker);
+        path.setAttribute('class', 'tutor-svg-arrow-line');
+
+        svg.appendChild(path);
+      });
     }
   };
 
@@ -1395,7 +1140,34 @@
       const titleEl = $('stage-viewer-title');
       const contentEl = $('stage-viewer-content');
       if (titleEl) titleEl.textContent = titles[this._activeStage] || 'Stage Viewer';
-      if (contentEl) contentEl.textContent = this[this._activeStage] || '';
+      if (!contentEl) return;
+
+      const rawText = this[this._activeStage] || '';
+      const lines = rawText.split('\n');
+
+      let formattedHtml = '';
+      lines.forEach((line, idx) => {
+        const lineNum = idx + 1;
+        let lineContent = esc(line);
+
+        if (this._activeStage === 'ast') {
+          lineContent = lineContent
+            .replace(/(TranslationUnit|FunctionDecl|VarDecl|CompoundStmt|IfStmt|WhileStmt|ReturnStmt|ExprStmt|CallExpr)/g, '<span style="color:#818cf8; font-weight:600;">$1</span>')
+            .replace(/(IntLit|StringLit|Ident|ImplicitCast|Decay)/g, '<span style="color:#22d3ee;">$1</span>');
+        } else if (this._activeStage === 'wat') {
+          lineContent = lineContent
+            .replace(/(\bmodule\b|\bfunc\b|\bparam\b|\bresult\b|\bexport\b|\bmemory\b|\blocal\b)/g, '<span style="color:#a855f7; font-weight:600;">$1</span>')
+            .replace(/(;;.*$)/g, '<span style="color:#64748b; font-style:italic;">$1</span>');
+        } else if (this._activeStage === 'pp') {
+          lineContent = lineContent
+            .replace(/(#.*$)/g, '<span style="color:#f43f5e;">$1</span>')
+            .replace(/(\bint\b|\bvoid\b|\bchar\b|\bfloat\b|\bdouble\b|\bstruct\b|\breturn\b|\bif\b|\bwhile\b|\bfor\b)/g, '<span style="color:#818cf8; font-weight:600;">$1</span>');
+        }
+
+        formattedHtml += `<div style="display:flex; line-height:1.6; font-family:var(--font-mono); font-size:12px;"><span style="width:40px; text-align:right; padding-right:12px; color:var(--fg-muted); user-select:none; opacity:0.6;">${lineNum}</span><span>${lineContent}</span></div>`;
+      });
+
+      contentEl.innerHTML = `<div style="padding:12px; font-family:var(--font-mono); overflow-x:auto;">${formattedHtml}</div>`;
     }
   };
 
@@ -2629,7 +2401,7 @@
 
       editor = monaco.editor.create($('monaco-editor'), {
         theme: 'ide-slate-dark',
-        fontFamily: "'Fira Code', Consolas, monospace",
+        fontFamily: "'JetBrains Mono', 'Fira Code', Consolas, monospace",
         fontSize: 14,
         lineHeight: 22,
         minimap: { enabled: false },
