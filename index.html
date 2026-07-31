@@ -24,20 +24,14 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js" crossorigin="anonymous"></script>
 
   <!-- Mermaid.js Flowchart Graph Engine -->
-  <script type="module">
-    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
-    window.mermaid = mermaid;
-    try {
-      window.mermaid.initialize({ startOnLoad: false, theme: 'dark', flowchart: { curve: 'basis', htmlLabels: true } });
-    } catch(e) {}
-  </script>
 
   <!-- Compiler Engine (order matters: stdlib before compiler) -->
   <script src="stdlib.js" crossorigin="anonymous"></script>
   <script src="compiler.js" crossorigin="anonymous"></script>
+  <script type="module" crossorigin src="./assets/index-CpUZ-pDl.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-iIwZVYNS.css">
 </head>
 <body class="vscode-theme-dark-modern">
   <div id="root"></div>
-  <script type="module" src="./src/main.jsx"></script>
 </body>
 </html>
