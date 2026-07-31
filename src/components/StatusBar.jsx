@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useIDE } from '../hooks/useIDEStore';
+import Paper from '@mui/material/Paper';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
+import Chip from '@mui/material/Chip';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import ErrorIcon from '@mui/icons-material/Error';
+import CodeIcon from '@mui/icons-material/Code';
 
 export default function StatusBar() {
   const { state, actions } = useIDE();
@@ -20,30 +27,48 @@ export default function StatusBar() {
   const lang = (activeFile?.language || 'plaintext').toUpperCase();
 
   return (
-    <footer className="status-bar">
-      <div className="status-left">
-        <span className="status-remote-badge" title="WebAssembly Isolated Runtime">
-          <i className="codicon codicon-remote"></i> C11 WASM
-        </span>
-        <span className="status-item status-problems-btn" title="Click to view Problems" onClick={() => actions.switchPanelTab('problems')}>
-          <i className="codicon codicon-error"></i> {state.errors?.length || 0}
-          <i className="codicon codicon-warning" style={{ marginLeft: 4 }}></i> {state.warnings?.length || 0}
-        </span>
-        <span className={`status-item ${state.buildStatus.type === 'success' ? 'status-badge-ok' : state.buildStatus.type === 'error' ? 'status-badge-err' : ''}`}>
-          <i className={`codicon ${state.buildStatus.type === 'success' ? 'codicon-check' : state.buildStatus.type === 'error' ? 'codicon-error' : 'codicon-loading'}`}></i>
-          {' '}{state.buildStatus.text}
-        </span>
-      </div>
-      <div className="status-right">
-        <span className="status-item">Ln {cursorPos.line}, Col {cursorPos.col}</span>
-        <span className="status-item hide-mobile">Spaces: {state.settings.tabSize}</span>
-        <span className="status-item hide-mobile">UTF-8</span>
-        <span className="status-item hide-mobile">LF</span>
-        <span className="status-item">
-          <i className="codicon codicon-code"></i> {lang}
-        </span>
-        <span className="status-item" title="Notifications"><i className="codicon codicon-bell"></i></span>
-      </div>
-    </footer>
+    <Paper
+      square
+      elevation={0}
+      sx={{
+        height: 28,
+        minHeight: 28,
+        px: 1.5,
+        bgcolor: 'surface.main',
+        borderTop: 1,
+        borderColor: 'divider',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        fontSize: 11,
+        color: 'text.secondary',
+        zIndex: 50,
+      }}
+    >
+      <Stack direction="row" spacing={1.5} alignItems="center">
+        <Chip label="C11 WASM" size="small" color="primary" sx={{ height: 20, fontSize: 10.5, fontWeight: 700 }} />
+        <Typography
+          variant="caption"
+          onClick={() => actions.switchPanelTab('problems')}
+          sx={{ cursor: 'pointer', '&:hover': { color: 'text.primary' }, fontSize: 11 }}
+        >
+          Errors: {state.errors?.length || 0} | Warnings: {state.warnings?.length || 0}
+        </Typography>
+        <Stack direction="row" spacing={0.5} alignItems="center" color={state.buildStatus.type === 'success' ? 'success.main' : 'error.main'}>
+          {state.buildStatus.type === 'success' ? <CheckCircleIcon sx={{ fontSize: 13 }} /> : <ErrorIcon sx={{ fontSize: 13 }} />}
+          <Typography variant="caption" sx={{ fontSize: 11, fontWeight: 500 }}>{state.buildStatus.text}</Typography>
+        </Stack>
+      </Stack>
+
+      <Stack direction="row" spacing={2} alignItems="center">
+        <Typography variant="caption" sx={{ fontSize: 11 }}>Ln {cursorPos.line}, Col {cursorPos.col}</Typography>
+        <Typography variant="caption" sx={{ fontSize: 11, display: { xs: 'none', sm: 'inline' } }}>Spaces: {state.settings.tabSize}</Typography>
+        <Typography variant="caption" sx={{ fontSize: 11, display: { xs: 'none', sm: 'inline' } }}>UTF-8</Typography>
+        <Stack direction="row" spacing={0.5} alignItems="center">
+          <CodeIcon sx={{ fontSize: 13 }} />
+          <Typography variant="caption" sx={{ fontSize: 11, fontWeight: 600 }}>{lang}</Typography>
+        </Stack>
+      </Stack>
+    </Paper>
   );
 }

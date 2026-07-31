@@ -1,6 +1,28 @@
-import { useEffect, useRef, useCallback } from 'react';
+import { useEffect, useRef } from 'react';
 import { useIDE } from '../hooks/useIDEStore';
 import { fileIcon, langFromExt } from '../lib/utils';
+import Box from '@mui/material/Box';
+import Tabs from '@mui/material/Tabs';
+import Tab from '@mui/material/Tab';
+import Breadcrumbs from '@mui/material/Breadcrumbs';
+import Chip from '@mui/material/Chip';
+import Paper from '@mui/material/Paper';
+import Card from '@mui/material/Card';
+import Typography from '@mui/material/Typography';
+import Button from '@mui/material/Button';
+import IconButton from '@mui/material/IconButton';
+import Tooltip from '@mui/material/Tooltip';
+import FolderIcon from '@mui/icons-material/Folder';
+import CodeIcon from '@mui/icons-material/Code';
+import CloseIcon from '@mui/icons-material/Close';
+import PlayArrowIcon from '@mui/icons-material/PlayArrow';
+import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
+import SkipNextIcon from '@mui/icons-material/SkipNext';
+import RedoIcon from '@mui/icons-material/Redo';
+import StopIcon from '@mui/icons-material/Stop';
+import RestartAltIcon from '@mui/icons-material/RestartAlt';
+import NoteAddIcon from '@mui/icons-material/NoteAdd';
+import TerminalIcon from '@mui/icons-material/Terminal';
 
 export default function EditorArea({ onRun }) {
   const { state, actions } = useIDE();
@@ -144,105 +166,151 @@ export default function EditorArea({ onRun }) {
 
   return (
     <>
-      {/* Tab Bar */}
-      <div className="tab-bar-container">
-        <div className="tab-bar">
+      {/* MUI Tab Bar */}
+      <Box sx={{ borderBottom: 1, borderColor: 'divider', bgcolor: 'surface.containerLow', minHeight: 40 }}>
+        <Tabs
+          value={state.activeTab || false}
+          onChange={(e, val) => actions.openTab(val)}
+          variant="scrollable"
+          scrollButtons="auto"
+          sx={{ minHeight: 40 }}
+        >
           {state.openTabs.map(path => {
             const file = actions.vfs.read(path);
-            const ic = fileIcon(path);
             return (
-              <div
+              <Tab
                 key={path}
-                className={`tab ${path === state.activeTab ? 'active' : ''}`}
-                onClick={() => actions.openTab(path)}
-              >
-                <i className={`codicon ${ic.icon} tab-icon ${ic.cls}`}></i>
-                <span className="tab-label">{path}</span>
-                {file?.dirty && <span className="tab-dirty-dot" title="Unsaved changes"></span>}
-                <span
-                  className="tab-close codicon codicon-close"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    actions.closeTab(path);
-                    const models = actions.getModels();
-                    if (models[path]) {
-                      models[path].dispose();
-                      delete models[path];
-                    }
-                  }}
-                ></span>
-              </div>
+                value={path}
+                label={
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <CodeIcon fontSize="small" sx={{ color: 'primary.main', fontSize: 16 }} />
+                    <span>{path}</span>
+                    {file?.dirty && (
+                      <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: 'primary.main' }} />
+                    )}
+                    <IconButton
+                      size="small"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        actions.closeTab(path);
+                        const models = actions.getModels();
+                        if (models[path]) {
+                          models[path].dispose();
+                          delete models[path];
+                        }
+                      }}
+                      sx={{ p: 0.2, ml: 0.5, color: 'text.secondary', '&:hover': { color: 'text.primary' } }}
+                    >
+                      <CloseIcon sx={{ fontSize: 13 }} />
+                    </IconButton>
+                  </Box>
+                }
+              />
             );
           })}
-        </div>
-      </div>
+        </Tabs>
+      </Box>
 
-      {/* Breadcrumbs */}
-      <div className="breadcrumbs-bar">
-        <i className="codicon codicon-folder"></i>
-        <span>c-compiler-ide</span>
-        <i className="codicon codicon-chevron-right breadcrumb-sep"></i>
-        <i className={`codicon ${activePath ? fileIcon(activePath).icon : 'codicon-file-code'} ${activePath ? fileIcon(activePath).cls : ''}`}></i>
-        <span>{activePath || 'None'}</span>
-        <i className="codicon codicon-chevron-right breadcrumb-sep"></i>
-        <i className="codicon codicon-symbol-method"></i>
-        <span>main()</span>
-      </div>
+      {/* MUI Breadcrumbs */}
+      <Box sx={{ px: 2, py: 0.6, borderBottom: 1, borderColor: 'divider', bgcolor: 'surface.containerLowest' }}>
+        <Breadcrumbs separator="›" aria-label="breadcrumb" sx={{ fontSize: 12 }}>
+          <Chip icon={<FolderIcon sx={{ fontSize: '14px !important' }} />} label="c-compiler-ide" size="small" variant="outlined" sx={{ height: 22, fontSize: 11 }} />
+          <Chip icon={<CodeIcon sx={{ fontSize: '14px !important' }} />} label={activePath || 'None'} size="small" variant="outlined" sx={{ height: 22, fontSize: 11 }} />
+          <Typography variant="caption" sx={{ fontSize: 12, color: 'text.secondary', fontWeight: 500 }}>
+            main()
+          </Typography>
+        </Breadcrumbs>
+      </Box>
 
-      {/* Editor Area */}
-      <div className="editor-area">
-        {/* M3 Floating Debug Bar */}
-        <div className={`debug-floating-bar ${state.debuggerActive ? '' : 'hidden'}`}>
-          <div className="debug-bar-handle"><i className="codicon codicon-grip-dots-vertical"></i></div>
-          <button className="debug-bar-btn" title="Continue (F5)"><i className="codicon codicon-play"></i></button>
-          <button className="debug-bar-btn" title="Step Over (F10)"><i className="codicon codicon-debug-step-over"></i></button>
-          <button className="debug-bar-btn" title="Step Into (F11)"><i className="codicon codicon-debug-step-into"></i></button>
-          <button className="debug-bar-btn" title="Step Out (Shift+F11)"><i className="codicon codicon-debug-step-out"></i></button>
-          <button className="debug-bar-btn" title="Restart"><i className="codicon codicon-debug-restart"></i></button>
-          <button className="debug-bar-btn danger" title="Stop Debugging"><i className="codicon codicon-debug-stop"></i></button>
-        </div>
+      {/* Editor Container */}
+      <Box className="editor-area" sx={{ flex: 1, position: 'relative', overflow: 'hidden', bgcolor: 'surface.containerLowest' }}>
+        {/* MUI Floating Debug Bar */}
+        {state.debuggerActive && (
+          <Paper
+            elevation={4}
+            sx={{
+              position: 'absolute',
+              top: 12,
+              left: '50%',
+              transform: 'translateX(-50%)',
+              zIndex: 30,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 0.5,
+              py: 0.5,
+              px: 1.5,
+              borderRadius: 9999,
+              bgcolor: 'surface.containerHigh',
+              border: 1,
+              borderColor: 'divider',
+            }}
+          >
+            <DragIndicatorIcon fontSize="small" sx={{ color: 'text.disabled', cursor: 'grab' }} />
+            <Tooltip title="Continue (F5)"><IconButton size="small" color="primary"><PlayArrowIcon fontSize="small" /></IconButton></Tooltip>
+            <Tooltip title="Step Over (F10)"><IconButton size="small"><SkipNextIcon fontSize="small" /></IconButton></Tooltip>
+            <Tooltip title="Step Into (F11)"><IconButton size="small"><RedoIcon fontSize="small" /></IconButton></Tooltip>
+            <Tooltip title="Restart"><IconButton size="small"><RestartAltIcon fontSize="small" /></IconButton></Tooltip>
+            <Tooltip title="Stop Debugging"><IconButton size="small" color="error"><StopIcon fontSize="small" /></IconButton></Tooltip>
+          </Paper>
+        )}
 
-        <div id="monaco-editor" ref={editorContainerRef} className={hasOpenTabs ? 'visible' : ''}></div>
+        <Box id="monaco-editor" ref={editorContainerRef} className={hasOpenTabs ? 'visible' : ''}></Box>
 
-        {/* M3 Welcome screen */}
-        <div className={`welcome-screen ${hasOpenTabs ? 'hidden' : ''}`}>
-          <div className="welcome-card md-elevation-3">
-            <div className="welcome-icon">
-              <i className="codicon codicon-code"></i>
-            </div>
-            <h2>C Compiler IDE</h2>
-            <p>Write, compile &amp; run C11 code in WebAssembly</p>
-            <div className="welcome-actions">
-              <button className="welcome-btn welcome-btn-primary" onClick={() => {
-                actions.openModal({
-                  title: 'Create New File',
-                  desc: 'Enter file name:',
-                  placeholder: 'untitled.c',
-                  defaultValue: 'my_program.c',
-                  confirmText: 'Create File',
-                  onConfirm: (name) => {
-                    if (!name) return;
-                    if (!name.includes('.')) name += '.c';
-                    actions.vfs.write(name, `// ${name}\n#include <stdio.h>\n\nint main(void) {\n    printf("Hello!\\n");\n    return 0;\n}\n`);
-                    actions.openTab(name);
-                  }
-                });
-              }}>
-                <i className="codicon codicon-new-file"></i> New File (Ctrl+N)
-              </button>
-              <button className="welcome-btn welcome-btn-secondary" onClick={() => actions.openPalette('commands')}>
-                <i className="codicon codicon-terminal"></i> Command Palette (Ctrl+Shift+P)
-              </button>
-            </div>
-            <div className="welcome-shortcuts">
-              <div className="shortcut-item"><kbd>F5</kbd> <span>Start Debugging</span></div>
-              <div className="shortcut-item"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> <span>Build &amp; Run</span></div>
-              <div className="shortcut-item"><kbd>Ctrl</kbd>+<kbd>P</kbd> <span>Quick Open File</span></div>
-              <div className="shortcut-item"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> <span>Command Palette</span></div>
-            </div>
-          </div>
-        </div>
-      </div>
+        {/* MUI Welcome Screen */}
+        {!hasOpenTabs && (
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', p: 3 }}>
+            <Card elevation={3} sx={{ maxWidth: 480, p: 4, textAlign: 'center', borderRadius: 6, bgcolor: 'surface.main', border: 1, borderColor: 'divider' }}>
+              <CodeIcon sx={{ fontSize: 60, color: 'primary.main', mb: 2 }} />
+              <Typography variant="h5" sx={{ fontWeight: 600, mb: 1 }}>
+                C Compiler IDE
+              </Typography>
+              <Typography variant="body2" sx={{ color: 'text.secondary', mb: 3 }}>
+                Write, compile &amp; run C11 code in WebAssembly
+              </Typography>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, alignItems: 'center', mb: 3 }}>
+                <Button
+                  variant="contained"
+                  color="primary"
+                  startIcon={<NoteAddIcon />}
+                  onClick={() => {
+                    actions.openModal({
+                      title: 'Create New File',
+                      desc: 'Enter file name:',
+                      placeholder: 'untitled.c',
+                      defaultValue: 'my_program.c',
+                      confirmText: 'Create File',
+                      onConfirm: (name) => {
+                        if (!name) return;
+                        if (!name.includes('.')) name += '.c';
+                        actions.vfs.write(name, `// ${name}\n#include <stdio.h>\n\nint main(void) {\n    printf("Hello!\\n");\n    return 0;\n}\n`);
+                        actions.openTab(name);
+                      }
+                    });
+                  }}
+                  sx={{ width: 280, borderRadius: 9999, py: 1 }}
+                >
+                  New File (Ctrl+N)
+                </Button>
+                <Button
+                  variant="outlined"
+                  color="inherit"
+                  startIcon={<TerminalIcon />}
+                  onClick={() => actions.openPalette('commands')}
+                  sx={{ width: 280, borderRadius: 9999, py: 1 }}
+                >
+                  Command Palette (Ctrl+Shift+P)
+                </Button>
+              </Box>
+              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1, textStyle: 'caption', color: 'text.secondary', fontSize: 12 }}>
+                <Typography variant="caption"><Chip label="F5" size="small" sx={{ height: 20, fontSize: 10, mr: 0.5 }} /> Start Debugging</Typography>
+                <Typography variant="caption"><Chip label="Ctrl+Enter" size="small" sx={{ height: 20, fontSize: 10, mr: 0.5 }} /> Build &amp; Run</Typography>
+                <Typography variant="caption"><Chip label="Ctrl+P" size="small" sx={{ height: 20, fontSize: 10, mr: 0.5 }} /> Quick Open</Typography>
+                <Typography variant="caption"><Chip label="Ctrl+Shift+P" size="small" sx={{ height: 20, fontSize: 10, mr: 0.5 }} /> Command Palette</Typography>
+              </Box>
+            </Card>
+          </Box>
+        )}
+      </Box>
     </>
   );
 }

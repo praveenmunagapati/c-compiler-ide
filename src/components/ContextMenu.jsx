@@ -1,5 +1,13 @@
 import { useIDE } from '../hooks/useIDEStore';
 import { esc } from '../lib/utils';
+import Menu from '@mui/material/Menu';
+import MenuItem from '@mui/material/MenuItem';
+import ListItemIcon from '@mui/material/ListItemIcon';
+import ListItemText from '@mui/material/ListItemText';
+import Divider from '@mui/material/Divider';
+import InsertDriveFileIcon from '@mui/icons-material/InsertDriveFile';
+import EditIcon from '@mui/icons-material/Edit';
+import DeleteIcon from '@mui/icons-material/Delete';
 
 export default function ContextMenu() {
   const { state, actions } = useIDE();
@@ -43,25 +51,37 @@ export default function ContextMenu() {
   };
 
   return (
-    <div
-      className="context-menu"
-      style={{ left: Math.min(state.contextMenuPos.x, window.innerWidth - 170), top: Math.min(state.contextMenuPos.y, window.innerHeight - 150) }}
-      onClick={(e) => e.stopPropagation()}
+    <Menu
+      open={state.contextMenuOpen}
+      onClose={() => actions.closeContextMenu()}
+      anchorReference="anchorPosition"
+      anchorPosition={{ top: state.contextMenuPos.y, left: state.contextMenuPos.x }}
+      PaperProps={{
+        sx: {
+          borderRadius: 3,
+          bgcolor: 'surface.containerHigh',
+          border: 1,
+          borderColor: 'divider',
+          minWidth: 160,
+        },
+      }}
     >
-      <div className="context-menu-item" onClick={() => { actions.closeContextMenu(); if (path) actions.openTab(path); }}>
-        <i className="codicon codicon-file"></i> Open
-      </div>
-      {!isReadOnly && (
-        <>
-          <div className="context-menu-item" onClick={handleRename}>
-            <i className="codicon codicon-edit"></i> Rename
-          </div>
-          <div className="context-menu-divider"></div>
-          <div className="context-menu-item danger" onClick={handleDelete}>
-            <i className="codicon codicon-trash"></i> Delete
-          </div>
-        </>
-      )}
-    </div>
+      <MenuItem onClick={() => { actions.closeContextMenu(); if (path) actions.openTab(path); }}>
+        <ListItemIcon><InsertDriveFileIcon fontSize="small" /></ListItemIcon>
+        <ListItemText primary="Open" primaryTypographyProps={{ fontSize: 13 }} />
+      </MenuItem>
+
+      {!isReadOnly && [
+        <MenuItem key="rename" onClick={handleRename}>
+          <ListItemIcon><EditIcon fontSize="small" /></ListItemIcon>
+          <ListItemText primary="Rename" primaryTypographyProps={{ fontSize: 13 }} />
+        </MenuItem>,
+        <Divider key="div" />,
+        <MenuItem key="delete" onClick={handleDelete} sx={{ color: 'error.main' }}>
+          <ListItemIcon sx={{ color: 'error.main' }}><DeleteIcon fontSize="small" /></ListItemIcon>
+          <ListItemText primary="Delete" primaryTypographyProps={{ fontSize: 13 }} />
+        </MenuItem>,
+      ]}
+    </Menu>
   );
 }

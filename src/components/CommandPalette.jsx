@@ -1,6 +1,18 @@
 import { useState, useEffect, useRef } from 'react';
 import { useIDE } from '../hooks/useIDEStore';
-import { fileIcon, esc } from '../lib/utils';
+import { fileIcon } from '../lib/utils';
+import Dialog from '@mui/material/Dialog';
+import TextField from '@mui/material/TextField';
+import List from '@mui/material/List';
+import ListItemButton from '@mui/material/ListItemButton';
+import ListItemIcon from '@mui/material/ListItemIcon';
+import ListItemText from '@mui/material/ListItemText';
+import Box from '@mui/material/Box';
+import Typography from '@mui/material/Typography';
+import InputAdornment from '@mui/material/InputAdornment';
+import SearchIcon from '@mui/icons-material/Search';
+import TerminalIcon from '@mui/icons-material/Terminal';
+import CodeIcon from '@mui/icons-material/Code';
 
 export default function CommandPalette({ onRun, onBuild }) {
   const { state, actions } = useIDE();
@@ -75,47 +87,74 @@ export default function CommandPalette({ onRun, onBuild }) {
   };
 
   return (
-    <div className="palette-overlay" onClick={(e) => { if (e.target === e.currentTarget) actions.closePalette(); }}>
-      <div className="palette-card">
-        <div className="palette-input-wrapper">
-          <span className="palette-prefix">{state.paletteMode === 'commands' ? '>' : ''}</span>
-          <input
-            ref={inputRef}
-            type="text"
-            className="palette-input"
-            placeholder={state.paletteMode === 'commands' ? 'Type a command to run...' : 'Search files by name...'}
-            value={query}
-            onChange={(e) => { setQuery(e.target.value); setSelectedIndex(0); }}
-            onKeyDown={handleKeyDown}
-            autoComplete="off"
-            spellCheck="false"
-          />
-        </div>
-        <div className="palette-results">
-          {filtered.length === 0 ? (
-            <div className="palette-item"><span className="dim">No matching results</span></div>
-          ) : (
-            filtered.map((item, index) => (
-              <div
-                key={index}
-                className={`palette-item ${index === safeIndex ? 'active' : ''}`}
-                onClick={() => { actions.closePalette(); item.action(); }}
-              >
-                <div className="palette-item-left">
-                  <i className={`codicon ${state.paletteMode === 'commands' ? 'codicon-terminal' : fileIcon(item.label).icon}`}></i>
-                  <span>{item.label}</span>
-                </div>
-                <span className="palette-item-shortcut">{item.shortcut}</span>
-              </div>
-            ))
-          )}
-        </div>
-        <div className="palette-footer">
-          <span><kbd>↑</kbd> <kbd>↓</kbd> to navigate</span>
-          <span><kbd>↵</kbd> to select</span>
-          <span><kbd>esc</kbd> to dismiss</span>
-        </div>
-      </div>
-    </div>
+    <Dialog
+      open={state.paletteOpen}
+      onClose={() => actions.closePalette()}
+      maxWidth="sm"
+      fullWidth
+      PaperProps={{
+        sx: {
+          borderRadius: 6,
+          bgcolor: 'surface.containerHigh',
+          border: 1,
+          borderColor: 'divider',
+          boxShadow: 24,
+          top: -80,
+        },
+      }}
+    >
+      <Box sx={{ p: 2, borderBottom: 1, borderColor: 'divider' }}>
+        <TextField
+          inputRef={inputRef}
+          fullWidth
+          size="small"
+          placeholder={state.paletteMode === 'commands' ? 'Type a command to run...' : 'Search files by name...'}
+          value={query}
+          onChange={(e) => { setQuery(e.target.value); setSelectedIndex(0); }}
+          onKeyDown={handleKeyDown}
+          InputProps={{
+            startAdornment: (
+              <InputAdornment position="start">
+                <SearchIcon color="primary" />
+              </InputAdornment>
+            ),
+          }}
+          sx={{ '& .MuiOutlinedInput-root': { borderRadius: 9999 } }}
+        />
+      </Box>
+
+      <List disablePadding sx={{ maxHeight: 320, overflowY: 'auto', py: 1 }}>
+        {filtered.length === 0 ? (
+          <Typography variant="body2" sx={{ p: 2, color: 'text.secondary', textAlign: 'center' }}>
+            No matching results
+          </Typography>
+        ) : (
+          filtered.map((item, index) => (
+            <ListItemButton
+              key={index}
+              selected={index === safeIndex}
+              onClick={() => { actions.closePalette(); item.action(); }}
+              sx={{ py: 1, px: 3, '&.Mui-selected': { bgcolor: 'secondary.dark', color: 'secondary.contrastText' } }}
+            >
+              <ListItemIcon sx={{ minWidth: 36, color: 'primary.main' }}>
+                {state.paletteMode === 'commands' ? <TerminalIcon fontSize="small" /> : <CodeIcon fontSize="small" />}
+              </ListItemIcon>
+              <ListItemText primary={item.label} primaryTypographyProps={{ fontSize: 13, fontWeight: 500 }} />
+              {item.shortcut && (
+                <Typography variant="caption" sx={{ fontFamily: 'monospace', color: 'text.secondary' }}>
+                  {item.shortcut}
+                </Typography>
+              )}
+            </ListItemButton>
+          ))
+        )}
+      </List>
+
+      <Box sx={{ px: 3, py: 1, borderTop: 1, borderColor: 'divider', bgcolor: 'surface.main', display: 'flex', gap: 2, fontSize: 11, color: 'text.secondary' }}>
+        <span><strong>↑ ↓</strong> navigate</span>
+        <span><strong>↵</strong> select</span>
+        <span><strong>esc</strong> dismiss</span>
+      </Box>
+    </Dialog>
   );
 }

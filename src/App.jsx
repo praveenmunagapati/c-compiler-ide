@@ -1,5 +1,9 @@
 import { useEffect, useCallback } from 'react';
+import { ThemeProvider } from '@mui/material/styles';
+import CssBaseline from '@mui/material/CssBaseline';
+import Box from '@mui/material/Box';
 import { IDEProvider, useIDE } from './hooks/useIDEStore';
+import { theme } from './theme';
 import Titlebar from './components/Titlebar';
 import ActivityBar from './components/ActivityBar';
 import Sidebar from './components/Sidebar';
@@ -21,7 +25,6 @@ function IDELayout() {
 
       if (e.key === 'F5') {
         e.preventDefault();
-        // Start debugger or continue
       } else if (isCmdOrCtrl && e.shiftKey && (e.key === 'P' || e.key === 'p')) {
         e.preventDefault();
         actions.openPalette('commands');
@@ -36,7 +39,6 @@ function IDELayout() {
         handleRun(true);
       } else if (isCmdOrCtrl && (e.key === 's' || e.key === 'S')) {
         e.preventDefault();
-        // Save active file
         const path = state.activeTab;
         if (path) {
           const file = actions.vfs.read(path);
@@ -96,35 +98,33 @@ function IDELayout() {
   const handleBuild = useCallback(() => handleRun(false), [handleRun]);
 
   return (
-    <div className="ide-root">
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh', width: '100vw', overflow: 'hidden', bgcolor: 'background.default' }}>
       <Titlebar onRun={() => handleRun(true)} onBuild={handleBuild} />
-      <div className="ide-container">
-        <div
-          className={`sidebar-backdrop ${state.sidebarCollapsed ? '' : 'active'}`}
-          onClick={() => actions.toggleSidebar()}
-          style={{ display: 'none' }}
-        />
+      <Box sx={{ display: 'flex', flex: 1, overflow: 'hidden', position: 'relative' }}>
         <ActivityBar />
         <Sidebar />
-        <div className="sidebar-resize" />
-        <main className="workbench">
+        <Box className="sidebar-resize" />
+        <Box component="main" className="workbench" sx={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden', minWidth: 0 }}>
           <EditorArea onRun={() => handleRun(true)} />
-          <div className="terminal-resize" />
+          <Box className="terminal-resize" />
           <BottomPanel />
-        </main>
-      </div>
+        </Box>
+      </Box>
       <StatusBar />
       <CommandPalette onRun={() => handleRun(true)} onBuild={handleBuild} />
       <ContextMenu />
       <Modal />
-    </div>
+    </Box>
   );
 }
 
 export default function App() {
   return (
-    <IDEProvider>
-      <IDELayout />
-    </IDEProvider>
+    <ThemeProvider theme={theme}>
+      <CssBaseline />
+      <IDEProvider>
+        <IDELayout />
+      </IDEProvider>
+    </ThemeProvider>
   );
 }

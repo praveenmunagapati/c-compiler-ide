@@ -1,5 +1,14 @@
 import { useEffect, useRef } from 'react';
 import { useIDE } from '../hooks/useIDEStore';
+import Dialog from '@mui/material/Dialog';
+import DialogTitle from '@mui/material/DialogTitle';
+import DialogContent from '@mui/material/DialogContent';
+import DialogActions from '@mui/material/DialogActions';
+import TextField from '@mui/material/TextField';
+import Button from '@mui/material/Button';
+import Typography from '@mui/material/Typography';
+import IconButton from '@mui/material/IconButton';
+import CloseIcon from '@mui/icons-material/Close';
 
 export default function Modal() {
   const { state, actions } = useIDE();
@@ -27,35 +36,63 @@ export default function Modal() {
   };
 
   return (
-    <div className="modal-overlay" onClick={() => actions.closeModal()}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <h3>{title || 'Input'}</h3>
-          <button className="modal-close-btn" onClick={() => actions.closeModal()}>&times;</button>
-        </div>
-        <div className="modal-body">
-          {desc && <p dangerouslySetInnerHTML={{ __html: desc }}></p>}
-          <input
-            ref={inputRef}
-            type="text"
-            className="modal-input"
-            placeholder={placeholder || ''}
-            defaultValue={defaultValue || ''}
-            onKeyDown={handleKeyDown}
-            spellCheck="false"
-            autoComplete="off"
+    <Dialog
+      open={state.modalOpen}
+      onClose={() => actions.closeModal()}
+      maxWidth="xs"
+      fullWidth
+      PaperProps={{
+        sx: {
+          borderRadius: 6,
+          bgcolor: 'surface.containerHigh',
+          border: 1,
+          borderColor: 'divider',
+          boxShadow: 24,
+        },
+      }}
+    >
+      <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', pb: 1 }}>
+        <Typography variant="h6" sx={{ fontWeight: 600, fontSize: 17 }}>
+          {title || 'Input'}
+        </Typography>
+        <IconButton size="small" onClick={() => actions.closeModal()} sx={{ color: 'text.secondary' }}>
+          <CloseIcon fontSize="small" />
+        </IconButton>
+      </DialogTitle>
+
+      <DialogContent sx={{ pb: 1 }}>
+        {desc && (
+          <Typography
+            variant="body2"
+            sx={{ color: 'text.secondary', mb: 2 }}
+            dangerouslySetInnerHTML={{ __html: desc }}
           />
-        </div>
-        <div className="modal-footer">
-          <button className="modal-btn" onClick={() => actions.closeModal()}>Cancel</button>
-          <button
-            className={`modal-btn ${isDanger ? 'modal-btn-danger' : 'modal-btn-primary'}`}
-            onClick={handleConfirm}
-          >
-            {confirmText || 'Confirm'}
-          </button>
-        </div>
-      </div>
-    </div>
+        )}
+        <TextField
+          inputRef={inputRef}
+          fullWidth
+          size="small"
+          placeholder={placeholder || ''}
+          defaultValue={defaultValue || ''}
+          onKeyDown={handleKeyDown}
+          sx={{ '& .MuiOutlinedInput-root': { borderRadius: 2, fontFamily: 'monospace' } }}
+        />
+      </DialogContent>
+
+      <DialogActions sx={{ p: 2.5, pt: 1 }}>
+        <Button size="small" onClick={() => actions.closeModal()} color="inherit" sx={{ borderRadius: 9999 }}>
+          Cancel
+        </Button>
+        <Button
+          size="small"
+          variant="contained"
+          color={isDanger ? 'error' : 'primary'}
+          onClick={handleConfirm}
+          sx={{ borderRadius: 9999, px: 2.5 }}
+        >
+          {confirmText || 'Confirm'}
+        </Button>
+      </DialogActions>
+    </Dialog>
   );
 }

@@ -1,6 +1,17 @@
 import { useState } from 'react';
 import { useIDE } from '../../hooks/useIDEStore';
-import { fileIcon, esc } from '../../lib/utils';
+import Box from '@mui/material/Box';
+import Typography from '@mui/material/Typography';
+import TextField from '@mui/material/TextField';
+import InputAdornment from '@mui/material/InputAdornment';
+import List from '@mui/material/List';
+import ListItemButton from '@mui/material/ListItemButton';
+import ListItemText from '@mui/material/ListItemText';
+import IconButton from '@mui/material/IconButton';
+import Tooltip from '@mui/material/Tooltip';
+import SearchIcon from '@mui/icons-material/Search';
+import ClearAllIcon from '@mui/icons-material/ClearAll';
+import CodeIcon from '@mui/icons-material/Code';
 
 export default function SearchView() {
   const { state, actions } = useIDE();
@@ -28,66 +39,68 @@ export default function SearchView() {
 
   return (
     <>
-      <div className="sidebar-header">
-        <span className="sidebar-title">SEARCH</span>
-        <div className="sidebar-actions">
-          <button className="sidebar-action-btn" title="Clear Search" onClick={() => setQuery('')}>
-            <i className="codicon codicon-clear-all"></i>
-          </button>
-        </div>
-      </div>
-      <div className="sidebar-view-content">
-        <div className="search-box-wrapper">
-          <div className="input-with-icon">
-            <i className="codicon codicon-search search-input-icon"></i>
-            <input
-              type="text"
-              className="vscode-input"
-              placeholder="Search (e.g. main, printf, int)"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              autoComplete="off"
-              spellCheck="false"
-            />
-          </div>
-        </div>
-        <div className="search-results-header">
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 2, py: 1.2, borderBottom: 1, borderColor: 'divider' }}>
+        <Typography variant="overline" sx={{ fontWeight: 700, letterSpacing: 1, color: 'primary.main', fontSize: 11 }}>
+          SEARCH
+        </Typography>
+        <Tooltip title="Clear Search">
+          <IconButton size="small" onClick={() => setQuery('')} sx={{ color: 'text.secondary' }}>
+            <ClearAllIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      </Box>
+
+      <Box sx={{ p: 2 }}>
+        <TextField
+          fullWidth
+          size="small"
+          placeholder="Search workspace (e.g. main, printf)"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          InputProps={{
+            startAdornment: (
+              <InputAdornment position="start">
+                <SearchIcon fontSize="small" sx={{ color: 'text.secondary' }} />
+              </InputAdornment>
+            ),
+          }}
+          sx={{ '& .MuiOutlinedInput-root': { borderRadius: 9999, bgcolor: 'surface.containerLowest' } }}
+        />
+        <Typography variant="caption" sx={{ display: 'block', mt: 1.5, color: 'text.secondary' }}>
           {query.trim()
             ? `${totalMatches} result${totalMatches === 1 ? '' : 's'} in ${results.length} file${results.length === 1 ? '' : 's'}`
             : 'Type to search across workspace files'
           }
-        </div>
-        <div className="search-results-tree">
-          {results.map(({ path, matches }) => {
-            const ic = fileIcon(path);
-            return (
-              <div key={path} className="search-file-group">
-                <div className="sidebar-section-header">
-                  <i className={`codicon ${ic.icon} ${ic.cls}`}></i>
-                  <span>{path}</span>
-                  <span className="badge">{matches.length}</span>
-                </div>
-                <div className="search-match-list">
-                  {matches.map((m, idx) => (
-                    <div
-                      key={idx}
-                      className="file-tree-item"
-                      onClick={() => {
-                        actions.openTab(path);
-                        const editor = actions.getEditor();
-                        if (editor) editor.revealLineInCenter(m.lineNum);
-                      }}
-                    >
-                      <span className="problem-location">{m.lineNum}:</span>
-                      <span>{m.text}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+        </Typography>
+      </Box>
+
+      <Box sx={{ flex: 1, overflowY: 'auto', px: 1 }}>
+        {results.map(({ path, matches }) => (
+          <Box key={path} sx={{ mb: 1.5 }}>
+            <Typography variant="subtitle2" sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, py: 0.5, color: 'primary.main', fontSize: 12, fontWeight: 600 }}>
+              <CodeIcon fontSize="small" /> {path}
+            </Typography>
+            <List disablePadding>
+              {matches.map((m, idx) => (
+                <ListItemButton
+                  key={idx}
+                  onClick={() => {
+                    actions.openTab(path);
+                    const editor = actions.getEditor();
+                    if (editor) editor.revealLineInCenter(m.lineNum);
+                  }}
+                  sx={{ py: 0.4, px: 2, borderRadius: 2 }}
+                >
+                  <ListItemText
+                    primary={`${m.lineNum}: ${m.text}`}
+                    primaryTypographyProps={{ fontSize: 12, noWrap: true, fontFamily: 'monospace' }}
+                  />
+                </ListItemButton>
+              ))}
+            </List>
+          </Box>
+        ))}
+      </Box>
     </>
   );
 }
