@@ -8,7 +8,6 @@ export default function Titlebar({ onRun, onBuild }) {
     const p = PRESETS[e.target.value];
     if (p) {
       actions.vfs.write('main.c', p[1], { language: 'c' });
-      // Update model if exists
       const models = actions.getModels();
       if (models['main.c']) {
         models['main.c'].setValue(p[1]);
@@ -21,7 +20,8 @@ export default function Titlebar({ onRun, onBuild }) {
     <header className="titlebar">
       <div className="titlebar-left">
         <div className="app-icon" title="C Compiler IDE">
-          <i className="codicon codicon-vscode"></i>
+          <i className="codicon codicon-code"></i>
+          <span>C11 IDE</span>
         </div>
         <nav className="menubar hide-mobile">
           <div className="menu-item">File</div>
@@ -59,26 +59,26 @@ export default function Titlebar({ onRun, onBuild }) {
           </select>
         </div>
 
-        <button className="titlebar-btn titlebar-btn-build" onClick={onBuild} title="Build C Code to AST & WASM">
+        <button className="m3-btn m3-btn-tonal" onClick={onBuild} title="Build C Code to AST & WASM">
           <i className="codicon codicon-tools"></i>
           <span>Build</span>
         </button>
 
-        <button className="titlebar-btn titlebar-btn-run" onClick={onRun} title="Build & Run (Ctrl+Enter)">
+        <button className="m3-btn m3-btn-filled" onClick={onRun} title="Build & Run (Ctrl+Enter)">
           <i className="codicon codicon-play"></i>
           <span>Run</span>
         </button>
 
-        <button className="titlebar-btn titlebar-btn-debug" title="Start Debugging (F5)">
+        <button className="m3-btn m3-btn-outlined" title="Start Debugging (F5)">
           <i className="codicon codicon-debug-alt"></i>
           <span>Debug</span>
         </button>
 
-        <button className="titlebar-icon-btn" onClick={() => actions.switchSidebarView(state.sidebarView)} title="Toggle Primary Side Bar (Ctrl+B)">
+        <button className="m3-icon-btn" onClick={() => actions.switchSidebarView(state.sidebarView)} title="Toggle Side Bar (Ctrl+B)">
           <i className="codicon codicon-sidebar-left"></i>
         </button>
 
-        <button className="titlebar-icon-btn" onClick={() => actions.togglePanel()} title="Toggle Panel (Ctrl+`)">
+        <button className="m3-icon-btn" onClick={() => actions.togglePanel()} title="Toggle Panel (Ctrl+`)">
           <i className="codicon codicon-layout-panel"></i>
         </button>
       </div>

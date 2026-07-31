@@ -29,17 +29,17 @@ export default function EditorArea({ onRun }) {
         monaco.editor.defineTheme('ide-slate-dark', {
           base: 'vs-dark', inherit: true,
           rules: [
-            { token: 'keyword',  foreground: '569cd6', fontStyle: 'bold' },
-            { token: 'type',     foreground: '4ec9b0' },
-            { token: 'string',   foreground: 'ce9178' },
-            { token: 'number',   foreground: 'b5cea8' },
-            { token: 'comment',  foreground: '6a9955', fontStyle: 'italic' },
+            { token: 'keyword',  foreground: 'a8c7fa', fontStyle: 'bold' },
+            { token: 'type',     foreground: '6ddb8c' },
+            { token: 'string',   foreground: 'f7cb45' },
+            { token: 'number',   foreground: 'bdc7dc' },
+            { token: 'comment',  foreground: '8e9099', fontStyle: 'italic' },
           ],
           colors: {
-            'editor.background':                '#1e1e1e',
-            'editor.lineHighlightBackground':   '#2a2d2e',
-            'editorLineNumber.foreground':       '#858585',
-            'editorLineNumber.activeForeground': '#c6c6c6',
+            'editor.background':                '#111318',
+            'editor.lineHighlightBackground':   '#1d2026',
+            'editorLineNumber.foreground':       '#44474f',
+            'editorLineNumber.activeForeground': '#c4c6d0',
           }
         });
 
@@ -61,7 +61,6 @@ export default function EditorArea({ onRun }) {
 
         actions.setEditor(editor);
 
-        // Breakpoint toggling via glyph margin click
         editor.onMouseDown((e) => {
           if (e.target.type === monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN) {
             const line = e.target.position.lineNumber;
@@ -73,16 +72,8 @@ export default function EditorArea({ onRun }) {
           }
         });
 
-        // Cursor position update
-        editor.onDidChangeCursorPosition((e) => {
-          // Status bar reads this from editor directly
-        });
-
-        // Content change syncs to VFS
         editor.onDidChangeModelContent(() => {
           const models = actions.getModels();
-          const openTabs = document.querySelectorAll ? null : null; // placeholder
-          // Find which model this is
           for (const [path, model] of Object.entries(models)) {
             if (editor.getModel() === model) {
               const file = actions.vfs.read(path);
@@ -95,7 +86,6 @@ export default function EditorArea({ onRun }) {
           }
         });
 
-        // Keyboard actions
         editor.addAction({
           id: 'run-program',
           label: 'Build & Run Program',
@@ -103,16 +93,6 @@ export default function EditorArea({ onRun }) {
           run: () => onRun && onRun(),
         });
 
-        editor.addAction({
-          id: 'save-file',
-          label: 'Save File',
-          keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
-          run: () => {
-            // Mark as not dirty
-          },
-        });
-
-        // Open default tab
         if (actions.vfs.exists('main.c')) {
           actions.openTab('main.c');
         }
@@ -161,7 +141,6 @@ export default function EditorArea({ onRun }) {
 
   const activePath = state.activeTab;
   const hasOpenTabs = state.openTabs.length > 0;
-  const activeFile = activePath ? actions.vfs.read(activePath) : null;
 
   return (
     <>
@@ -212,7 +191,7 @@ export default function EditorArea({ onRun }) {
 
       {/* Editor Area */}
       <div className="editor-area">
-        {/* Debug Floating Bar */}
+        {/* M3 Floating Debug Bar */}
         <div className={`debug-floating-bar ${state.debuggerActive ? '' : 'hidden'}`}>
           <div className="debug-bar-handle"><i className="codicon codicon-grip-dots-vertical"></i></div>
           <button className="debug-bar-btn" title="Continue (F5)"><i className="codicon codicon-play"></i></button>
@@ -225,14 +204,14 @@ export default function EditorArea({ onRun }) {
 
         <div id="monaco-editor" ref={editorContainerRef} className={hasOpenTabs ? 'visible' : ''}></div>
 
-        {/* Welcome screen */}
+        {/* M3 Welcome screen */}
         <div className={`welcome-screen ${hasOpenTabs ? 'hidden' : ''}`}>
-          <div className="welcome-card">
+          <div className="welcome-card md-elevation-3">
             <div className="welcome-icon">
-              <i className="codicon codicon-vscode"></i>
+              <i className="codicon codicon-code"></i>
             </div>
             <h2>C Compiler IDE</h2>
-            <p>Write, compile &amp; run C11 code — powered by WebAssembly</p>
+            <p>Write, compile &amp; run C11 code in WebAssembly</p>
             <div className="welcome-actions">
               <button className="welcome-btn welcome-btn-primary" onClick={() => {
                 actions.openModal({
