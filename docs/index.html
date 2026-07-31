@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>C Compiler IDE</title>
+  <meta name="description" content="A browser-based C11 IDE inspired by Visual Studio Code with virtual file system, integrated WebAssembly compiler, live diagnostics, flowcharts, and algorithm reconstruction.">
+
+  <!-- Cross-Origin Isolation for SharedArrayBuffer (GitHub Pages compatibility) -->
+  <script src="coi-serviceworker.js"></script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Codicon icons (VS Code icon font) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@vscode/codicons@0.0.36/dist/codicon.css" crossorigin="anonymous">
+
+  <!-- Cytoscape.js Graph Visualization Library -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.28.1/cytoscape.min.js" crossorigin="anonymous" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/cytoscape@3.28.1/dist/cytoscape.min.js';"></script>
+
+  <!-- Monaco Editor AMD loader -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js" crossorigin="anonymous"></script>
+
+  <!-- Mermaid.js Flowchart Graph Engine -->
+
+  <!-- Compiler Engine (order matters: stdlib before compiler) -->
+  <script src="stdlib.js" crossorigin="anonymous"></script>
+  <script src="compiler.js" crossorigin="anonymous"></script>
+  <script type="module" crossorigin src="./assets/index-D2vOa30v.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-iIwZVYNS.css">
+</head>
+<body class="vscode-theme-dark-modern">
+  <div id="root"></div>
+</body>
+</html>
