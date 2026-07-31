@@ -7,7 +7,7 @@
   <meta name="description" content="A browser-based C11 IDE inspired by Visual Studio Code with virtual file system, integrated WebAssembly compiler, live diagnostics, flowcharts, and algorithm reconstruction.">
 
   <!-- Cross-Origin Isolation for SharedArrayBuffer (GitHub Pages compatibility) -->
-  <script src="/coi-serviceworker.js"></script>
+  <script src="coi-serviceworker.js"></script>
 
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -33,11 +33,11 @@
   </script>
 
   <!-- Compiler Engine (order matters: stdlib before compiler) -->
-  <script src="/stdlib.js" crossorigin="anonymous"></script>
-  <script src="/compiler.js" crossorigin="anonymous"></script>
+  <script src="stdlib.js" crossorigin="anonymous"></script>
+  <script src="compiler.js" crossorigin="anonymous"></script>
 </head>
 <body class="vscode-theme-dark-modern">
   <div id="root"></div>
-  <script type="module" src="/src/main.jsx"></script>
+  <script type="module" src="./src/main.jsx"></script>
 </body>
 </html>

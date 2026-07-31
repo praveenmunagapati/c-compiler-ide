@@ -7,7 +7,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
-  base: '/c-compiler-ide/',
+  base: './',
   build: {
     outDir: 'dist',
     sourcemap: false,
